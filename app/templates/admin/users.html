@@ -1,0 +1,99 @@
+{% extends "base.html" %}
+{% block title %}Admin · Players{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <div>
+    <p class="eyebrow">Admin</p>
+    <h1>Players</h1>
+  </div>
+</div>
+
+{% include "admin/_tabs.html" %}
+
+<div class="grid-2" style="align-items: start;">
+  <section class="panel">
+    <h2 style="font-size: 1rem;">Create a player</h2>
+    <p class="muted" style="font-size: 0.84rem;">
+      The player logs in with this temporary password and sets their own.
+    </p>
+    <form method="post" novalidate>
+      {{ form.hidden_tag() }}
+
+      <div class="field">
+        {{ form.username.label }}
+        {{ form.username(autocomplete="off") }}
+        {% if form.username.errors %}
+          <ul class="errors">{% for error in form.username.errors %}<li>{{ error }}</li>{% endfor %}</ul>
+        {% endif %}
+      </div>
+
+      <div class="field">
+        {{ form.email.label }}
+        {{ form.email(autocomplete="off", inputmode="email") }}
+        {% if form.email.errors %}
+          <ul class="errors">{% for error in form.email.errors %}<li>{{ error }}</li>{% endfor %}</ul>
+        {% endif %}
+      </div>
+
+      <div class="field">
+        {{ form.password.label }}
+        {{ form.password(autocomplete="new-password") }}
+        {% if form.password.errors %}
+          <ul class="errors">{% for error in form.password.errors %}<li>{{ error }}</li>{% endfor %}</ul>
+        {% endif %}
+      </div>
+
+      <div class="field">
+        <label class="checkbox">{{ form.is_admin() }} {{ form.is_admin.label.text }}</label>
+      </div>
+
+      {{ form.submit(class="btn btn-primary") }}
+    </form>
+  </section>
+
+  <section class="panel">
+    <div class="section-head">
+      <h2 style="font-size: 1rem;">All accounts</h2>
+      <span class="muted mono">{{ users|length }}</span>
+    </div>
+    <div class="table-wrap">
+      <table class="table">
+        <thead>
+          <tr><th>Player</th><th>Email</th><th>Role</th><th><span class="sr-only">Actions</span></th></tr>
+        </thead>
+        <tbody>
+          {% for user in users %}
+            <tr>
+              <td data-label="Player">
+                {{ user.username }}
+                {% if user.must_change_password %}<span class="chip chip-soft" style="margin-left: 0.3rem;">temp</span>{% endif %}
+              </td>
+              <td data-label="Email" class="muted">{{ user.email }}</td>
+              <td data-label="Role">{{ 'Admin' if user.is_admin else 'Player' }}</td>
+              <td data-label="Actions" class="cell-actions">
+                {% if user.id != current_user.id %}
+                  <form method="post" action="{{ url_for('admin.reset_password', user_id=user.id) }}">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <button class="btn btn-ghost btn-xs" type="submit">Reset password</button>
+                  </form>
+                  <form method="post" action="{{ url_for('admin.toggle_admin', user_id=user.id) }}">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <button class="btn btn-ghost btn-xs" type="submit">{{ 'Remove admin' if user.is_admin else 'Make admin' }}</button>
+                  </form>
+                  <form method="post" action="{{ url_for('admin.delete_user', user_id=user.id) }}" onsubmit="return confirm('Delete {{ user.username }} and all their scores?');">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <button class="btn btn-danger btn-xs" type="submit">Delete</button>
+                  </form>
+                {% else %}
+                  <span class="muted mono" style="font-size: 0.68rem;">you</span>
+                {% endif %}
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+</div>
+{% endblock %}

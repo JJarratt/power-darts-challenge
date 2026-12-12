@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+{% from "_macros.html" import stat %}
+{% block title %}Admin{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <div>
+    <p class="eyebrow">Admin</p>
+    <h1>Overview</h1>
+  </div>
+</div>
+
+{% include "admin/_tabs.html" %}
+
+<section class="panel panel-glow">
+  <div class="stat-grid">
+    {{ stat('Players', user_count, 'accounts on this server', 'neon') }}
+    {{ stat('Open invites', invite_count, 'unused links', 'green') }}
+    {{ stat('Routines', GAMES|length, 'per cycle') }}
+    {{ stat('Max per cycle', TOTAL_MAX_POINTS|num, 'points available') }}
+  </div>
+</section>
+
+<section class="section grid-2">
+  <div class="panel">
+    <div class="section-head">
+      <h2 style="font-size: 1rem;">Newest players</h2>
+      <a class="chip chip-pink" href="{{ url_for('admin.users') }}">Manage</a>
+    </div>
+    {% if recent_users %}
+      <ul class="attempt-list">
+        {% for user in recent_users %}
+          <li class="attempt-item">
+            <span class="attempt-score" style="font-size: 0.95rem;">{{ user.username }}</span>
+            <span class="attempt-meta">
+              {{ user.email }}<br>
+              joined {{ user.created_at|datefmt }}{% if user.is_admin %} · admin{% endif %}
+            </span>
+          </li>
+        {% endfor %}
+      </ul>
+    {% else %}
+      <div class="empty">No players yet.</div>
+    {% endif %}
+  </div>
+
+  <div class="panel">
+    <div class="section-head">
+      <h2 style="font-size: 1rem;">Invite someone</h2>
+      <a class="chip chip-pink" href="{{ url_for('admin.invites') }}">Invites</a>
+    </div>
+    <p class="muted" style="font-size: 0.86rem;">
+      Registration is closed. Create a one-time link from the invites page and send it to
+      the player — they choose their own username and password.
+    </p>
+    <a class="btn btn-primary" href="{{ url_for('admin.invites') }}">Create invite link</a>
+  </div>
+</section>
+{% endblock %}

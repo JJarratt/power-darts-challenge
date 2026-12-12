@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+{% from "_macros.html" import pb_chip, stat %}
+{% block title %}Bonus Games{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <div>
+    <p class="eyebrow">Extra practice</p>
+    <h1>Bonus Games</h1>
+    <p class="muted" style="margin: 0;">Games outside the 24-week program. Bonus attempts build their own PBs and history; they never affect your Program score or the daily challenge gate.</p>
+  </div>
+  <div class="btn-row">
+    <a class="btn btn-ghost btn-sm" href="{{ url_for('main.program') }}">Program</a>
+  </div>
+</div>
+
+<section class="panel panel-glow">
+  <div class="stat-grid">
+    {{ stat('Bonus games', bonus_games|length, 'extra practice', 'green') }}
+    {{ stat('Bonus attempts', bonus_attempts, 'all-time') }}
+    {{ stat('Last played', bonus_last_played|datefmt if bonus_last_played else '—', 'bonus games') }}
+  </div>
+</section>
+
+<section class="section">
+  <div class="section-head">
+    <h2>Bonus games</h2>
+    <span class="chip chip-cyan">Separate PBs</span>
+  </div>
+  {% if bonus_games %}
+    <div class="game-grid">
+      {% for entry in bonus_games %}
+        {% set game = entry.game %}
+        <article class="game-card panel">
+          <div class="game-card-head">
+            <span class="game-order">★</span>
+            <span class="chip chip-cyan">{{ game.category }}</span>
+          </div>
+          <h3>{{ game.name }}</h3>
+          <p class="muted">{{ game.tagline }}</p>
+          <div class="btn-row" style="margin-top: auto;">
+            {% if game.variants %}
+              {% for variant in game.variants %}
+                {% set stats = entry.variant_stats[variant.key] %}
+                {{ pb_chip(stats.best_points, variant.label, '/' ~ game.max_points) }}
+              {% endfor %}
+            {% else %}
+              {{ pb_chip(entry.best_points, 'PB', '/' ~ game.max_points) }}
+            {% endif %}
+          </div>
+          <div class="btn-row game-card-actions">
+            <a class="btn btn-primary btn-sm" href="{{ url_for('main.play_game', slug=game.slug, mode='bonus') }}">Play</a>
+          </div>
+        </article>
+      {% endfor %}
+    </div>
+  {% else %}
+    <div class="empty">Bonus games are on the way.</div>
+  {% endif %}
+</section>
+{% endblock %}

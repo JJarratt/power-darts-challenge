@@ -1,0 +1,6 @@
+<nav class="admin-tabs" aria-label="Admin sections">
+  <a href="{{ url_for('admin.index') }}" class="{{ 'is-active' if request.endpoint == 'admin.index' }}">Overview</a>
+  <a href="{{ url_for('admin.users') }}" class="{{ 'is-active' if request.endpoint == 'admin.users' }}">Players</a>
+  <a href="{{ url_for('admin.invites') }}" class="{{ 'is-active' if request.endpoint == 'admin.invites' }}">Invites</a>
+  <a href="{{ url_for('main.home') }}">Back to app</a>
+</nav>

@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block title %}{{ code }}{% endblock %}
+
+{% block content %}
+<div class="auth-wrap">
+  <div class="auth-card">
+    <section class="panel panel-glow" style="text-align: center;">
+      <p class="hero-week" style="font-size: clamp(3rem, 14vw, 5.6rem);">{{ code }}</p>
+      <h1 style="font-size: 1.2rem;">{{ message }}</h1>
+      <p class="muted" style="font-size: 0.88rem;">
+        {% if code == 404 %}
+          That page is not on the board.
+        {% elif code == 403 %}
+          This part of the challenge is for admins only.
+        {% else %}
+          Try again, or head back to your challenge.
+        {% endif %}
+      </p>
+      <a class="btn btn-primary" href="{{ url_for('main.home') }}">Back to the challenge</a>
+    </section>
+  </div>
+</div>
+{% endblock %}

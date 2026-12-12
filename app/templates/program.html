@@ -1,0 +1,144 @@
+{% extends "base.html" %}
+{% from "_macros.html" import week_tile, stat, progress_bar %}
+{% block title %}Program{% endblock %}
+
+{% set is_current = cycle.status == 'current' %}
+{% set can_play = is_current %}
+
+{% block content %}
+<div class="page-head">
+  <div>
+    <p class="eyebrow">Cycle {{ cycle.number }} · {{ cycle.date_range() }}</p>
+    <h1>The program</h1>
+    <p class="muted" style="margin: 0;">
+      {% if is_current %}
+        Open any week once today's gate is unlocked. Your best attempt in each week is what counts.
+      {% elif cycle.status == 'complete' %}
+        A finished cycle. Browse its weeks and scores; new attempts run in the current cycle.
+      {% else %}
+        A scheduled cycle. It begins on its Monday.
+      {% endif %}
+    </p>
+  </div>
+  <div class="btn-row">
+    {% if is_current %}
+      <a class="btn btn-primary" href="{{ url_for('main.week', week=snapshot.current_week, cycle=cycle.id) }}">Current week</a>
+    {% endif %}
+    <form method="get" class="inline-form" style="align-items: center;">
+      <label class="sr-only" for="cycle-select">Cycle</label>
+      <select id="cycle-select" name="cycle" onchange="this.form.submit()">
+        {% for option in cycle_options %}
+          <option value="{{ option.cycle.id }}" {{ 'selected' if option.cycle.id == cycle.id }}>
+            Cycle {{ option.cycle.number }} · {{ option.cycle.start_date|datefmt }}
+          </option>
+        {% endfor %}
+      </select>
+      <noscript><button class="btn btn-ghost btn-sm" type="submit">Go</button></noscript>
+    </form>
+  </div>
+</div>
+
+<section class="panel panel-glow">
+  <div class="stat-grid">
+    {{ stat('Weeks played', snapshot.weeks_played ~ '/24', 'at least one attempt') }}
+    {{ stat('Program score', snapshot.program_score|num, 'of ' ~ snapshot.program_max|num, 'neon') }}
+    {{ stat('Challenge PB total', snapshot.cycle_game_best_total|num, 'this cycle', 'green') }}
+    {{ stat('Status', cycle.status|capitalize, cycle.date_range()) }}
+  </div>
+  <div style="margin-top: 1rem;">
+    {{ progress_bar(snapshot.program_score, snapshot.program_max, 'neon', 'Program score progress') }}
+  </div>
+</section>
+
+<section class="section cycle-block">
+  <div class="section-head">
+    <h2>Phase 1 · weeks 1–12</h2>
+    <span class="chip chip-pink">Foundation</span>
+  </div>
+  <div class="program-grid">
+    {% for entry in snapshot.weeks[:12] %}
+      {% set locked = is_current and entry.week != snapshot.current_week and not snapshot.unlocked_today %}
+      {{ week_tile(entry, snapshot.current_week if is_current else None, locked, cycle) }}
+    {% endfor %}
+  </div>
+</section>
+
+<section class="section cycle-block">
+  <div class="section-head">
+    <h2>Phase 2 · weeks 13–24</h2>
+    <span class="chip chip-cyan">Beat your scores</span>
+  </div>
+  <div class="program-grid">
+    {% for entry in snapshot.weeks[12:] %}
+      {% set locked = is_current and entry.week != snapshot.current_week and not snapshot.unlocked_today %}
+      {{ week_tile(entry, snapshot.current_week if is_current else None, locked, cycle) }}
+    {% endfor %}
+  </div>
+</section>
+
+<section class="section">
+  <div class="section-head">
+    <h2>Cycle history</h2>
+    <span class="muted mono">one row per 24-week run</span>
+  </div>
+  <div class="table-wrap">
+    <table class="table">
+      <thead>
+        <tr><th>Cycle</th><th>Dates</th><th>Weeks</th><th>Program score</th><th>Attempts</th><th>Status</th></tr>
+      </thead>
+      <tbody>
+        {% for item in snapshot.cycle_summaries %}
+          <tr class="{{ 'is-selected-row' if item.cycle.id == cycle.id }}">
+            <td data-label="Cycle"><a href="{{ url_for('main.program', cycle=item.cycle.id) }}">Cycle {{ item.cycle.number }}</a></td>
+            <td data-label="Dates">{{ item.cycle.start_date|datefmt }} – {{ (item.cycle.end_date or item.cycle.scheduled_end)|datefmt }}</td>
+            <td data-label="Weeks">{{ item.weeks_played }}/24</td>
+            <td data-label="Program score" class="cell-score">{{ item.program_score|num }}<small>/{{ item.program_max|num }}</small></td>
+            <td data-label="Attempts">{{ item.attempts }}</td>
+            <td data-label="Status"><span class="chip chip-soft">{{ item.status|capitalize }}</span></td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section class="section">
+  <div class="section-head">
+    <h2>Game PB by cycle</h2>
+    <span class="muted mono">best attempt per game</span>
+  </div>
+  <div class="table-wrap">
+    <table class="table">
+      <thead>
+        <tr>
+          <th>Game</th>
+          {% for option in cycle_options %}
+            <th>Cycle {{ option.cycle.number }}</th>
+          {% endfor %}
+          <th>Best ever</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% set visible_ids = cycle_options|map(attribute='cycle.id')|list %}
+        {% for row in snapshot.cycle_comparison %}
+          {% if row.game.slug in PROGRAM_SEQUENCE %}
+            <tr>
+              <td data-label="Game">{{ row.game.name }}</td>
+              {% for cell in row.cells %}
+                {% if cell.cycle.id in visible_ids %}
+                  <td data-label="Cycle {{ cell.cycle.number }}">
+                    {% if cell.best %}
+                      <span class="cell-score">{{ cell.best.points }}<small>/{{ row.game.max_points }}</small></span>
+                    {% else %}<span class="muted">—</span>{% endif %}
+                  </td>
+                {% endif %}
+              {% endfor %}
+              <td data-label="Best ever" class="cell-score">{{ row.best.points if row.best else '—' }}</td>
+            </tr>
+          {% endif %}
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endblock %}

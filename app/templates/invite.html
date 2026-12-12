@@ -1,0 +1,65 @@
+{% extends "base.html" %}
+{% block title %}Accept invite{% endblock %}
+{% block body_class %}auth-page{% endblock %}
+
+{% block content %}
+<div class="auth-wrap">
+  <div class="auth-card">
+    <div class="auth-brand">
+      <span class="wordmark">Power Darts Challenge</span>
+      <span class="sub">Invite</span>
+    </div>
+
+    <section class="panel panel-glow">
+      {% if invalid_message %}
+        <h1 style="font-size: 1.2rem;">Invite unavailable</h1>
+        <p class="muted">{{ invalid_message }}</p>
+        <a class="btn btn-ghost" href="{{ url_for('auth.login') }}">Back to login</a>
+      {% else %}
+        <h1 style="font-size: 1.2rem;">Set up your account</h1>
+        <p class="muted" style="font-size: 0.88rem;">
+          Choose a username and password. This invite works once.
+        </p>
+
+        <form method="post" novalidate>
+          {{ form.hidden_tag() }}
+
+          <div class="field">
+            {{ form.username.label }}
+            {{ form.username(autocomplete="username", autofocus=true) }}
+            {% if form.username.errors %}
+              <ul class="errors">{% for error in form.username.errors %}<li>{{ error }}</li>{% endfor %}</ul>
+            {% endif %}
+          </div>
+
+          <div class="field">
+            {{ form.email.label }}
+            {{ form.email(autocomplete="email", inputmode="email") }}
+            {% if form.email.errors %}
+              <ul class="errors">{% for error in form.email.errors %}<li>{{ error }}</li>{% endfor %}</ul>
+            {% endif %}
+          </div>
+
+          <div class="field">
+            {{ form.password.label }}
+            {{ form.password(autocomplete="new-password") }}
+            {% if form.password.errors %}
+              <ul class="errors">{% for error in form.password.errors %}<li>{{ error }}</li>{% endfor %}</ul>
+            {% endif %}
+          </div>
+
+          <div class="field">
+            {{ form.confirm.label }}
+            {{ form.confirm(autocomplete="new-password") }}
+            {% if form.confirm.errors %}
+              <ul class="errors">{% for error in form.confirm.errors %}<li>{{ error }}</li>{% endfor %}</ul>
+            {% endif %}
+          </div>
+
+          {{ form.submit(class="btn btn-primary", style="width: 100%;") }}
+        </form>
+      {% endif %}
+    </section>
+  </div>
+</div>
+{% endblock %}

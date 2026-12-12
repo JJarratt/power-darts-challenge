@@ -1,0 +1,95 @@
+{% macro pb_chip(value, label='PB', suffix=None, ident=None) -%}
+  <span class="pb-chip" title="Personal best">
+    <span class="pb-star" aria-hidden="true">★</span>
+    <span class="pb-label">{{ label }}</span>
+    <strong class="pb-value"{% if ident %} id="{{ ident }}"{% endif %}>{{ value|num }}{% if suffix %}<small>{{ suffix }}</small>{% endif %}</strong>
+  </span>
+{%- endmacro %}
+
+{% macro stat(label, value, sub=None, tone='') -%}
+  <div class="stat {{ 'stat-' ~ tone if tone else '' }}">
+    <span class="stat-label">{{ label }}</span>
+    <strong class="stat-value">{{ value }}</strong>
+    {% if sub %}<span class="stat-sub">{{ sub }}</span>{% endif %}
+  </div>
+{%- endmacro %}
+
+{% macro progress_bar(value, maximum, tone='neon', label='Progress') -%}
+  {% set pct = (value / maximum * 100) if maximum else 0 %}
+  <div class="meter meter-{{ tone }}" role="progressbar" aria-label="{{ label }}" aria-valuenow="{{ value }}" aria-valuemin="0" aria-valuemax="{{ maximum or 0 }}">
+    <span style="width: {{ '%.1f'|format(pct if pct <= 100 else 100) }}%"></span>
+  </div>
+  <div class="meter-caption"><span>{{ value|num }}</span><span>{{ maximum|num if maximum else '—' }}</span></div>
+{%- endmacro %}
+
+{% macro week_tile(entry, current_week=None, locked=False, cycle=None) -%}
+  {% set game = entry.game %}
+  <a class="week-tile {{ 'is-played' if entry.played }} {{ 'is-current' if current_week == entry.week }} {{ 'is-locked' if locked }}"
+     href="{{ url_for('main.week', week=entry.week, cycle=cycle.id if cycle else None) }}">
+    <span class="sr-only">Week {{ entry.week }},{% if locked %} locked{% endif %}</span>
+    <span class="week-tile-top">
+      <span class="week-tile-num">{{ '%02d'|format(entry.week) }}</span>
+      <span class="week-tile-cycle">P{{ entry.phase }}</span>
+    </span>
+    <span class="week-tile-game">{{ game.name }}</span>
+    <span class="week-tile-dates">{{ entry.start_date|datefmt }} – {{ entry.end_date|datefmt }}</span>
+    <span class="week-tile-score">
+      {% if entry.played %}
+        <strong>{{ entry.best_points }}</strong><small>{% if game.max_points %}/{{ game.max_points }}{% endif %}</small>
+      {% elif locked %}
+        <em class="lock-text"><span aria-hidden="true">🔒</span> Locked</em>
+      {% else %}
+        <em>Play</em>
+      {% endif %}
+    </span>
+    {% if entry.attempts %}
+      <span class="week-tile-attempts">{{ entry.attempts }} attempt{{ '' if entry.attempts == 1 else 's' }}</span>
+    {% endif %}
+  </a>
+{%- endmacro %}
+
+{% macro session_mode(session) -%}
+  {% if session.mode == 'challenge' %}
+    <span class="chip chip-soft">C{{ session.cycle.number if session.cycle else '?' }} · W{{ session.week_index }}</span>
+  {% elif session.mode == 'casual' %}
+    <span class="chip chip-pink">Casual</span>
+  {% else %}
+    <span class="chip chip-cyan">Bonus</span>
+  {% endif %}
+{%- endmacro %}
+
+{% macro variant_label(game, variant_key) -%}
+  {% for variant in game.variants %}
+    {% if variant.key == variant_key %}<span class="chip chip-soft">{{ variant.label }}</span>{% endif %}
+  {% endfor %}
+{%- endmacro %}
+
+{% macro attempt_row(session, game, show_actions=True) -%}
+  <tr>
+    <td data-label="Date">{{ session.played_at|datefmt }}</td>
+    <td data-label="Mode">{{ session_mode(session) }}</td>
+    <td data-label="Game">
+      {{ game.name }}
+      {{ variant_label(game, session.variant) }}
+      {% if session.dart_set_name %}
+        <span class="chip chip-soft">{{ session.dart_set_name }}</span>
+      {% endif %}
+    </td>
+    <td data-label="Points" class="cell-score {{ 'is-negative' if session.points < 0 }}">{{ session.points }}{% if game.max_points %}<small>/{{ game.max_points }}</small>{% endif %}</td>
+    <td data-label="Results">{{ session.secondary|secondary(game) }}</td>
+    <td data-label="Darts">{{ game.darts_for_visits(session.visits)|num }}</td>
+    {% if show_actions %}
+      <td data-label="Actions" class="cell-actions">
+        {% if session.mode == 'challenge' %}
+          <a class="btn btn-ghost btn-xs" href="{{ url_for('main.play', week=session.week_index, cycle=session.cycle_id, edit=session.id) }}">Edit</a>
+        {% elif session.mode == 'bonus' %}
+          <a class="btn btn-ghost btn-xs" href="{{ url_for('main.play_game', slug=session.game_slug, mode=session.mode, edit=session.id) }}">Edit</a>
+        {% endif %}
+        <form method="post" action="{{ url_for('main.delete_session', session_id=session.id) }}" onsubmit="return confirm('Delete this attempt?');">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <button class="btn btn-danger btn-xs" type="submit">Delete</button>
+        </form>
+      </td>
+    {% endif %}
+  </tr>
+{%- endmacro %}

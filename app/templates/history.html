@@ -1,0 +1,105 @@
+{% extends "base.html" %}
+{% from "_macros.html" import attempt_row %}
+{% block title %}History{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <div>
+    <p class="eyebrow">Every attempt</p>
+    <h1>History</h1>
+    <p class="muted" style="margin: 0;">{{ total }} attempt{{ '' if total == 1 else 's' }} match this view.</p>
+  </div>
+</div>
+
+<section class="panel panel-flat">
+  <form method="get" class="inline-form">
+    <div class="field">
+      <label for="filter-cycle">Cycle</label>
+      <select id="filter-cycle" name="cycle">
+        <option value="">All cycles</option>
+        {% for option in cycle_options %}
+          <option value="{{ option.cycle.id }}" {{ 'selected' if selected_cycle and selected_cycle.id == option.cycle.id }}>
+            Cycle {{ option.cycle.number }} · {{ option.cycle.start_date|datefmt }}
+          </option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="field">
+      <label for="filter-mode">Mode</label>
+      <select id="filter-mode" name="mode">
+        <option value="">All modes</option>
+        <option value="challenge" {{ 'selected' if selected_mode == 'challenge' }}>Challenge</option>
+        <option value="bonus" {{ 'selected' if selected_mode == 'bonus' }}>Bonus</option>
+      </select>
+    </div>
+    <div class="field">
+      <label for="filter-game">Game</label>
+      <select id="filter-game" name="game">
+        <option value="">All games</option>
+        <optgroup label="Challenge routines">
+          {% for game in GAMES %}
+            <option value="{{ game.slug }}" {{ 'selected' if selected_game == game.slug }}>
+              {{ loop.index }}. {{ game.name }}
+            </option>
+          {% endfor %}
+        </optgroup>
+        <optgroup label="Bonus games">
+          {% for game in BONUS_GAMES %}
+            <option value="{{ game.slug }}" {{ 'selected' if selected_game == game.slug }}>{{ game.name }}</option>
+          {% endfor %}
+        </optgroup>
+      </select>
+    </div>
+    <div class="field">
+      <label for="filter-week">Week</label>
+      <select id="filter-week" name="week">
+        <option value="">All weeks</option>
+        {% for week, name in week_options %}
+          <option value="{{ week }}" {{ 'selected' if selected_week == week }}>
+            Week {{ week }} · {{ name }}
+          </option>
+        {% endfor %}
+      </select>
+    </div>
+    {% if dart_tracking %}
+      <div class="field">
+        <label for="filter-dart-set">Dart set</label>
+        <select id="filter-dart-set" name="dart_set">
+          <option value="">All sets</option>
+          {% for name in dart_options %}
+            <option value="{{ name }}" {{ 'selected' if selected_dart_set == name }}>{{ name }}</option>
+          {% endfor %}
+          <option value="__none__" {{ 'selected' if selected_dart_set == '__none__' }}>No set</option>
+        </select>
+      </div>
+    {% endif %}
+    <button class="btn btn-ghost" type="submit">Filter</button>
+    {% if selected_cycle or selected_mode or selected_game or selected_week or selected_dart_set %}
+      <a class="btn btn-ghost btn-sm" href="{{ url_for('main.history') }}">Clear</a>
+    {% endif %}
+  </form>
+</section>
+
+<section class="section">
+  {% if sessions %}
+    <div class="table-wrap">
+      <table class="table">
+        <thead>
+          <tr>
+            <th>Date</th><th>Mode</th><th>Game</th><th>Points</th>
+            <th>Results</th><th>Darts</th><th><span class="sr-only">Actions</span></th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for session in sessions %}
+            {% set game = GAME_BY_SLUG[session.game_slug] %}
+            {{ attempt_row(session, game) }}
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <div class="empty">No attempts match this filter.</div>
+  {% endif %}
+</section>
+{% endblock %}

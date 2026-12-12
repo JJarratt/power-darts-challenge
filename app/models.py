@@ -1,0 +1,268 @@
+"""Database models."""
+
+from __future__ import annotations
+
+from datetime import date, datetime, timedelta, timezone
+
+from flask_login import UserMixin
+from sqlalchemy import Index, UniqueConstraint
+from werkzeug.security import check_password_hash, generate_password_hash
+
+from .extensions import db
+from .games import PROGRAM_SEQUENCE
+
+
+def utcnow() -> datetime:
+    """Naive UTC timestamp.
+
+    SQLite does not preserve timezone information, so the whole app stores
+    naive UTC values to keep comparisons consistent on the way back out.
+    """
+    return datetime.now(timezone.utc).replace(tzinfo=None)
+
+
+class User(UserMixin, db.Model):
+    __tablename__ = "users"
+
+    id = db.Column(db.Integer, primary_key=True)
+    email = db.Column(db.String(255), unique=True, nullable=False, index=True)
+    username = db.Column(db.String(80), unique=True, nullable=False)
+    password_hash = db.Column(db.String(255), nullable=False)
+    is_admin = db.Column(db.Boolean, default=False, nullable=False)
+    must_change_password = db.Column(db.Boolean, default=False, nullable=False)
+    dart_sets_enabled = db.Column(db.Boolean, default=False, nullable=False)
+    created_at = db.Column(db.DateTime(timezone=True), default=utcnow, nullable=False)
+    last_login_at = db.Column(db.DateTime(timezone=True))
+
+    cycles = db.relationship(
+        "ChallengeCycle",
+        back_populates="user",
+        cascade="all, delete-orphan",
+        order_by="ChallengeCycle.number",
+    )
+    play_sessions = db.relationship(
+        "PlaySession",
+        back_populates="user",
+        cascade="all, delete-orphan",
+        order_by="PlaySession.played_at.desc()",
+    )
+    dart_sets = db.relationship(
+        "DartSet",
+        back_populates="user",
+        cascade="all, delete-orphan",
+    )
+
+    # -- password helpers -------------------------------------------------
+    def set_password(self, password: str) -> None:
+        self.password_hash = generate_password_hash(password)
+
+    def check_password(self, password: str) -> bool:
+        return check_password_hash(self.password_hash, password)
+
+    @property
+    def display_name(self) -> str:
+        return self.username
+
+    def cycle_on(self, day: date | None = None) -> "ChallengeCycle | None":
+        """The cycle covering a date; latest start wins if ranges overlap."""
+        day = day or date.today()
+        matches = [
+            c
+            for c in self.cycles
+            if c.start_date <= day and (c.end_date is None or c.end_date >= day)
+        ]
+        if matches:
+            return max(matches, key=lambda c: (c.start_date, c.number))
+        if self.cycles:
+            return max(self.cycles, key=lambda c: (c.start_date, c.number))
+        return None
+
+    @property
+    def active_cycle(self) -> "ChallengeCycle | None":
+        return self.cycle_on()
+
+    def __repr__(self) -> str:  # pragma: no cover - debugging aid
+        return f"<User {self.username!r}>"
+
+
+class ChallengeCycle(db.Model):
+    """One 24-week challenge run for a user."""
+
+    __tablename__ = "challenge_cycles"
+
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(
+        db.Integer, db.ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+    )
+    number = db.Column(db.Integer, nullable=False, default=1)
+    start_date = db.Column(db.Date, nullable=False)
+    end_date = db.Column(db.Date)
+    program_sequence = db.Column(
+        db.JSON, nullable=False, default=lambda: list(PROGRAM_SEQUENCE)
+    )
+    created_at = db.Column(db.DateTime(timezone=True), default=utcnow, nullable=False)
+
+    user = db.relationship("User", back_populates="cycles")
+    sessions = db.relationship(
+        "PlaySession",
+        back_populates="cycle",
+        cascade="all, delete-orphan",
+    )
+
+    __table_args__ = (
+        db.UniqueConstraint("user_id", "number", name="uq_cycle_user_number"),
+    )
+
+    @property
+    def scheduled_end(self) -> date:
+        """The Sunday that closes a full 24-week cycle."""
+        return self.start_date + timedelta(weeks=24) - timedelta(days=1)
+
+    @property
+    def is_complete(self) -> bool:
+        return self.end_date is not None and self.end_date < date.today()
+
+    @property
+    def status(self) -> str:
+        """One of ``scheduled``, ``current`` or ``complete`` for templates."""
+        today = date.today()
+        if self.start_date > today:
+            return "scheduled"
+        if self.end_date is not None and self.end_date < today:
+            return "complete"
+        return "current"
+
+    def week_start(self, week: int) -> date:
+        return self.start_date + timedelta(weeks=week - 1)
+
+    def week_end(self, week: int) -> date:
+        return self.week_start(week) + timedelta(days=6)
+
+    def week_for(self, day: date) -> int:
+        if day < self.start_date:
+            return 1
+        return min(24, max(1, ((day - self.start_date).days // 7) + 1))
+
+    def sequence(self) -> list[str]:
+        return list(self.program_sequence or PROGRAM_SEQUENCE)
+
+    def date_range(self) -> str:
+        end = self.end_date or self.scheduled_end
+        return f"{self.start_date:%d %b %Y} – {end:%d %b %Y}"
+
+    def __repr__(self) -> str:  # pragma: no cover
+        return f"<Cycle u{self.user_id} #{self.number} {self.start_date}>"
+
+
+class DartSet(db.Model):
+    """A player's darts, e.g. "Target 22g".
+
+    Sets are strictly per-player. Attempts keep their own copy of the name so
+    deleting or renaming a set never rewrites history.
+    """
+
+    __tablename__ = "dart_sets"
+
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(
+        db.Integer, db.ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+    )
+    name = db.Column(db.String(80), nullable=False)
+    weight_grams = db.Column(db.Integer)
+    is_default = db.Column(db.Boolean, default=False, nullable=False)
+    created_at = db.Column(db.DateTime(timezone=True), default=utcnow, nullable=False)
+
+    user = db.relationship("User", back_populates="dart_sets")
+
+    __table_args__ = (
+        UniqueConstraint("user_id", "name", name="uq_dart_set_user_name"),
+    )
+
+    @property
+    def label(self) -> str:
+        if self.weight_grams:
+            return f"{self.name} · {self.weight_grams}g"
+        return self.name
+
+    def __repr__(self) -> str:  # pragma: no cover
+        return f"<DartSet {self.name!r}>"
+
+
+class PlaySession(db.Model):
+    """One completed attempt, either in the challenge or a bonus game."""
+
+    __tablename__ = "play_sessions"
+
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(
+        db.Integer, db.ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+    )
+    cycle_id = db.Column(
+        db.Integer,
+        db.ForeignKey("challenge_cycles.id", ondelete="CASCADE"),
+        nullable=True,
+    )
+    week_index = db.Column(db.Integer)
+    game_slug = db.Column(db.String(64), nullable=False)
+    mode = db.Column(db.String(16), nullable=False, default="challenge")
+    variant = db.Column(db.String(32), nullable=False, default="")
+    dart_set_id = db.Column(
+        db.Integer,
+        db.ForeignKey("dart_sets.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+    dart_set_name = db.Column(db.String(80), nullable=False, default="")
+    played_at = db.Column(db.Date, default=date.today, nullable=False)
+    points = db.Column(db.Integer, nullable=False, default=0)
+    secondary = db.Column(db.Integer, nullable=False, default=0)
+    metrics = db.Column(db.JSON, nullable=False, default=dict)
+    setup = db.Column(db.JSON, nullable=False, default=dict)
+    ended_reason = db.Column(db.String(32), nullable=False, default="complete")
+    rules_version = db.Column(db.String(32), nullable=False, default="")
+    visits = db.Column(db.JSON, nullable=False, default=list)
+    created_at = db.Column(db.DateTime(timezone=True), default=utcnow, nullable=False)
+    updated_at = db.Column(
+        db.DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False
+    )
+
+    user = db.relationship("User", back_populates="play_sessions")
+    cycle = db.relationship("ChallengeCycle", back_populates="sessions")
+    dart_set = db.relationship("DartSet")
+
+    __table_args__ = (
+        Index("ix_play_sessions_user_cycle", "user_id", "cycle_id"),
+        Index("ix_play_sessions_user_game", "user_id", "game_slug"),
+    )
+
+    @property
+    def is_challenge(self) -> bool:
+        return self.mode == "challenge"
+
+    @property
+    def is_bonus(self) -> bool:
+        return self.mode == "bonus"
+
+    def __repr__(self) -> str:  # pragma: no cover
+        return f"<PlaySession u{self.user_id} {self.mode} {self.game_slug} {self.points}pts>"
+
+
+class Invite(db.Model):
+    """A one-time account invitation created by an admin."""
+
+    __tablename__ = "invites"
+
+    id = db.Column(db.Integer, primary_key=True)
+    token = db.Column(db.String(64), unique=True, nullable=False, index=True)
+    email = db.Column(db.String(255))
+    created_by_id = db.Column(
+        db.Integer, db.ForeignKey("users.id", ondelete="SET NULL")
+    )
+    expires_at = db.Column(db.DateTime(timezone=True), nullable=False)
+    used_at = db.Column(db.DateTime(timezone=True))
+    created_at = db.Column(db.DateTime(timezone=True), default=utcnow, nullable=False)
+
+    created_by = db.relationship("User")
+
+    @property
+    def is_valid(self) -> bool:
+        return self.used_at is None and self.expires_at > utcnow()

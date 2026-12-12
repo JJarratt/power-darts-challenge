@@ -1,0 +1,102 @@
+{% extends "base.html" %}
+{% from "_macros.html" import pb_chip, stat, attempt_row %}
+{% block title %}Week {{ summary.week }} · {{ game.name }}{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <div>
+    <p class="eyebrow">Cycle {{ cycle.number }} · Week {{ summary.week }} of {{ WEEKS }} · Phase {{ summary.phase }}</p>
+    <h1>{{ game.name }}</h1>
+    <p class="muted" style="margin: 0;">{{ summary.start_date|datefmt }} – {{ summary.end_date|datefmt }} · {{ game.tagline }}</p>
+  </div>
+  <div class="btn-row">
+    <a class="btn btn-ghost btn-sm" href="{{ url_for('main.program', cycle=cycle.id) }}">Program</a>
+    {% if is_active_cycle and not locked %}
+      <a class="btn btn-primary" href="{{ url_for('main.play', week=summary.week, cycle=cycle.id) }}">
+        {% if summary.played %}Play again{% else %}Start attempt{% endif %}
+      </a>
+    {% else %}
+      <button class="btn btn-primary" type="button" disabled>
+        {% if locked %}Locked today{% else %}Archived cycle{% endif %}
+      </button>
+    {% endif %}
+  </div>
+</div>
+
+{% if locked %}
+  <div class="flash flash-info" style="margin-bottom: 1rem;">
+    Play and save this week's game first. The other challenge weeks unlock for the rest of today.
+  </div>
+{% elif not is_active_cycle %}
+  <div class="flash" style="margin-bottom: 1rem;">
+    This week belongs to a finished cycle. Its attempts stay in History and all-time stats, but new challenge attempts run in the current cycle.
+  </div>
+{% endif %}
+
+<section class="panel panel-glow">
+  <div class="grid-2" style="align-items: center;">
+    <div>
+      <p class="eyebrow">Best this cycle</p>
+      <div class="score">{{ summary.best_points }}<span class="score-max"> / {{ game.max_points }}</span></div>
+      <div class="btn-row" style="margin-top: 0.7rem;">
+        {{ pb_chip(game_stats.best_points, 'Game PB') }}
+        <span class="chip chip-green">{{ summary.best_secondary }} {{ game.secondary_label|lower }}</span>
+        <span class="chip chip-soft">{{ summary.attempts }} attempt{{ '' if summary.attempts == 1 else 's' }}</span>
+      </div>
+    </div>
+    <div class="stat-grid">
+      {{ stat('Game average', game_stats.average, 'points per attempt') }}
+      {{ stat('All-time best', game_stats.best_points ~ '/' ~ game.max_points, 'across every cycle and mode') }}
+      {{ stat('Max', game.max_secondary, game.secondary_label|lower) }}
+      {{ stat('Last played', game_stats.last_played|datefmt if game_stats.last_played else '—') }}
+    </div>
+  </div>
+</section>
+
+<section class="section">
+  <div class="section-head">
+    <h2>Attempts this cycle</h2>
+    <span class="muted mono">{{ summary.attempts }} recorded</span>
+  </div>
+  {% if summary.sessions %}
+    <div class="table-wrap">
+      <table class="table">
+        <thead>
+          <tr>
+            <th>Date</th><th>Mode</th><th>Game</th><th>Points</th>
+            <th>{{ game.secondary_label }}</th><th><span class="sr-only">Actions</span></th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for session in summary.sessions %}
+            {{ attempt_row(session, game) }}
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <div class="empty">No attempts at week {{ summary.week }} in this cycle yet.</div>
+  {% endif %}
+</section>
+
+<section class="section">
+  <details class="disclosure" open>
+    <summary>How this challenge works</summary>
+    <p class="rules">{{ game.rules }}</p>
+    <div class="btn-row" style="margin-top: 0.4rem;">
+      <span class="chip chip-soft">{{ game.visits }} visits of {{ game.darts_per_visit }} darts</span>
+      <span class="chip chip-soft">{{ game.max_points }} points available</span>
+      <span class="chip chip-soft">{{ game.max_secondary }} {{ game.secondary_label|lower }} available</span>
+    </div>
+  </details>
+</section>
+
+<nav class="page-nav" aria-label="Week navigation">
+  {% if prev_week %}
+    <a class="btn btn-ghost btn-sm" href="{{ url_for('main.week', week=prev_week, cycle=cycle.id) }}">← Week {{ prev_week }}</a>
+  {% else %}<span></span>{% endif %}
+  {% if next_week %}
+    <a class="btn btn-ghost btn-sm" href="{{ url_for('main.week', week=next_week, cycle=cycle.id) }}">Week {{ next_week }} →</a>
+  {% endif %}
+</nav>
+{% endblock %}

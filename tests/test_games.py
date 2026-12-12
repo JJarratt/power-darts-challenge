@@ -1,0 +1,256 @@
+"""Golden tests for the scoring engine and the 24 week mapping."""
+
+from __future__ import annotations
+
+import pytest
+
+from app.games import (
+    ALL_GAMES,
+    BONUS_GAMES,
+    GAMES,
+    GAME_BY_SLUG,
+    PROGRAM_MAX_POINTS,
+    PROGRAM_SEQUENCE,
+    TOTAL_MAX_POINTS,
+    VISITS_PER_SESSION,
+    WEEKS,
+    game_for_week,
+    max_score_for,
+    normalize_visit,
+    phase_for_week,
+    score_attempt,
+    score_visits,
+    week_pairs,
+)
+
+EXPECTED_MAX = {
+    "double-trouble": 300,
+    "sweet-16": 300,
+    "tops-and-tens": 300,
+    "two-dart-combinations": 300,
+    "around-the-compass": 500,
+    "tons-up": 400,
+    "route-64": 400,
+    "eighty-threw": 400,
+    "shanghai-nights": 400,
+    "switch-hitter": 500,
+    "bully-bully": 500,
+    "trebles-for-show": 600,
+}
+
+
+def test_twelve_unique_games_in_order():
+    assert len(GAMES) == 12
+    assert [g.order for g in GAMES] == list(range(1, 13))
+    assert len({g.slug for g in GAMES}) == 12
+    assert [g.slug for g in GAMES] == list(EXPECTED_MAX)
+
+
+def test_maxima_and_total():
+    assert {g.slug: g.max_points for g in GAMES} == EXPECTED_MAX
+    assert TOTAL_MAX_POINTS == 4900
+    assert PROGRAM_MAX_POINTS == 2 * TOTAL_MAX_POINTS
+    for game in GAMES:
+        assert game.max_points == max_score_for(game)[0]
+
+
+def test_every_game_reaches_its_advertised_max():
+    for game in GAMES:
+        if game.is_darts:
+            best = max(int(o["value"]) for o in game.dart_options)
+            visits = [[best, best, best] for _ in range(VISITS_PER_SESSION)]
+        else:
+            best_choice = max(game.points, key=lambda k: game.points[k])
+            visits = [best_choice] * VISITS_PER_SESSION
+        points, secondary = score_visits(game, visits)
+        assert points == game.max_points, game.slug
+        assert secondary == game.max_secondary, game.slug
+
+
+def test_week_mapping_repeats_after_twelve():
+    assert WEEKS == 24
+    for week in range(1, 13):
+        assert game_for_week(week).slug == GAMES[week - 1].slug
+        assert game_for_week(week + 12).slug == GAMES[week - 1].slug
+    assert game_for_week(13).name == "Double Trouble"
+    assert game_for_week(24).name == "Trebles For Show"
+    assert [w for w, _ in week_pairs()] == list(range(1, 25))
+    with pytest.raises(ValueError):
+        game_for_week(0)
+    with pytest.raises(ValueError):
+        game_for_week(25)
+
+
+@pytest.mark.parametrize(
+    "slug,visits,expected",
+    [
+        ("double-trouble", [0] * 20, 0),
+        ("double-trouble", [3] * 20, 300),
+        ("sweet-16", [1] * 20, 100),
+        ("tops-and-tens", [2] * 20, 200),
+        ("two-dart-combinations", [0] * 20, 0),
+        ("two-dart-combinations", [2] * 20, 300),
+        ("two-dart-combinations", [3] * 20, 300),
+        ("around-the-compass", [1] * 20, 100),
+        ("around-the-compass", [2] * 20, 200),
+        ("around-the-compass", [3] * 20, 500),
+        ("tons-up", [3] * 20, 200),
+        ("tons-up", [2] * 20, 400),
+        ("route-64", [2] * 20, 400),
+        ("eighty-threw", [3] * 20, 200),
+        ("shanghai-nights", [1] * 20, 200),
+        ("shanghai-nights", [2] * 20, 400),
+        ("switch-hitter", [[0, 0, 0]] * 20, 0),
+        ("switch-hitter", [[2, 2, 2]] * 20, 120),
+        ("switch-hitter", [[5, 5, 5]] * 20, 500),
+        ("bully-bully", [[2, 2, 2]] * 20, 120),
+        ("bully-bully", [[5, 5, 5]] * 20, 500),
+        ("trebles-for-show", [[2, 2, 2]] * 20, 120),
+        ("trebles-for-show", [[5, 5, 5]] * 20, 600),
+    ],
+)
+def test_golden_visit_totals(slug, visits, expected):
+    game = GAME_BY_SLUG[slug]
+    points, _secondary = score_visits(game, visits)
+    assert points == expected
+
+
+def test_darts_bonus_and_secondary():
+    game = GAME_BY_SLUG["trebles-for-show"]
+    points, secondary = score_visits(game, [[5, 5, 5]] * VISITS_PER_SESSION)
+    assert points == 20 * (15 + 15)
+    assert secondary == 60
+
+    game = GAME_BY_SLUG["switch-hitter"]
+    points, secondary = score_visits(game, [[5, 0, 2]] * VISITS_PER_SESSION)
+    assert points == 20 * 7
+    assert secondary == 20
+
+
+def test_secondary_totals():
+    doubles = GAME_BY_SLUG["double-trouble"]
+    assert score_visits(doubles, [3] * 20)[1] == 60
+    finishes = GAME_BY_SLUG["tons-up"]
+    assert score_visits(finishes, [2] * 20)[1] == 20
+    assert score_visits(finishes, [3] * 20)[1] == 20
+
+
+def test_normalize_and_validation():
+    doubles = GAME_BY_SLUG["double-trouble"]
+    assert normalize_visit(doubles, "2") == 2
+    with pytest.raises(ValueError):
+        normalize_visit(doubles, 4)
+    with pytest.raises(ValueError):
+        normalize_visit(doubles, "abc")
+
+    darts = GAME_BY_SLUG["bully-bully"]
+    assert normalize_visit(darts, [5, 2, 0]) == [5, 2, 0]
+    with pytest.raises(ValueError):
+        normalize_visit(darts, [5, 2])
+    with pytest.raises(ValueError):
+        normalize_visit(darts, [5, 2, 3])
+
+    with pytest.raises(ValueError):
+        score_visits(doubles, [3] * 19)
+    with pytest.raises(ValueError):
+        score_visits(doubles, [3] * 21)
+
+
+def test_visit_labels_are_short():
+    expected = {
+        "sweet-16": "32",
+        "tops-and-tens": "40",
+        "around-the-compass": "24",
+        "tons-up": "100",
+        "route-64": "64",
+        "eighty-threw": "82",
+        "shanghai-nights": "120",
+        "switch-hitter": "T19",
+        "bully-bully": "Bull",
+        "trebles-for-show": "T20",
+    }
+    for slug, label in expected.items():
+        game = GAME_BY_SLUG[slug]
+        assert game.target_for_visit(0) == label
+        assert game.target_for_visit(VISITS_PER_SESSION - 1) == label
+    assert GAME_BY_SLUG["double-trouble"].target_for_visit(19) == "D20"
+    assert GAME_BY_SLUG["two-dart-combinations"].target_for_visit(0) == "41"
+
+
+def test_zero_choice_is_miss():
+    for game in GAMES:
+        if game.is_darts:
+            assert game.dart_options[0]["label"] == "Miss"
+        else:
+            assert game.choice_labels[0] == "Miss"
+
+
+def test_registry_contract_for_every_game():
+    assert len({game.slug for game in ALL_GAMES}) == len(ALL_GAMES)
+    assert len(PROGRAM_SEQUENCE) == WEEKS
+    assert all(slug in GAME_BY_SLUG for slug in PROGRAM_SEQUENCE)
+    for game in ALL_GAMES:
+        assert game.visits > 0
+        assert game.darts_per_visit > 0
+        assert game.entry in {"count", "finish", "darts"}
+        assert game.scoring in {"standard", "bobs27"}
+        assert game.secondary_label
+        if game.entry == "darts":
+            assert game.dart_options
+            assert any(option["value"] == 0 for option in game.dart_options)
+        else:
+            assert game.choices
+            assert 0 in game.choices
+        if game.max_points is not None:
+            assert max_score_for(game)[0] == game.max_points
+        if game.variants:
+            assert game.default_variant in {v.key for v in game.variants}
+
+
+def test_bonus_games_are_registered():
+    assert [game.slug for game in BONUS_GAMES] == ["bobs-27"]
+    assert GAME_BY_SLUG["bobs-27"].is_bonus
+    assert GAME_BY_SLUG["bobs-27"].slug not in PROGRAM_SEQUENCE
+
+
+def test_phase_mapping():
+    assert phase_for_week(1) == 1
+    assert phase_for_week(12) == 1
+    assert phase_for_week(13) == 2
+    assert phase_for_week(24) == 2
+
+
+def test_bobs_27_numbers():
+    game = GAME_BY_SLUG["bobs-27"]
+    assert game.visits == 21
+    assert game.start_points == 27
+    assert game.max_points == 1437
+
+    perfect = score_attempt(game, [3] * 21, "classic")
+    assert perfect.points == 1437
+    assert perfect.secondary == 60
+    assert perfect.ended_reason == "complete"
+
+    all_miss = score_attempt(game, [0] * 21, "negative")
+    assert all_miss.points == 27 - sum(2 * n for n in range(1, 21)) - 50
+    assert all_miss.ended_reason == "complete"
+
+
+def test_bobs_27_classic_bust_keeps_partial_rounds():
+    game = GAME_BY_SLUG["bobs-27"]
+    result = score_attempt(game, [0, 0, 0, 0, 0], "classic")
+    assert result.points == -3
+    assert result.complete is True
+    assert result.ended_reason == "bust"
+
+    with pytest.raises(ValueError):
+        score_attempt(game, [0, 0, 0, 0, 3], "classic")
+
+
+def test_bobs_27_negative_requires_all_rounds():
+    game = GAME_BY_SLUG["bobs-27"]
+    with pytest.raises(ValueError):
+        score_attempt(game, [3] * 20, "negative")
+    with pytest.raises(ValueError):
+        score_attempt(game, [3] * 21, "not-a-variant")
+

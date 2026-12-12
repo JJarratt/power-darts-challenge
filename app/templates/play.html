@@ -1,0 +1,142 @@
+{% extends "base.html" %}
+{% from "_macros.html" import pb_chip %}
+{% block title %}{% if mode == 'challenge' %}Week {{ week }} · {% endif %}{{ game.name }}{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <div>
+    <p class="eyebrow">
+        {% if mode == 'challenge' %}
+          Cycle {{ cycle.number }} · Week {{ week }} of {{ WEEKS }} · Phase {{ summary.phase }}
+        {% else %}
+          Bonus game · {{ game.category }}
+        {% endif %}
+    </p>
+    <h1>{{ game.name }}</h1>
+    <p class="muted" style="margin: 0;">{{ game.tagline }} · {{ game.visits }} {{ game.visit_noun|lower }}{{ '' if game.visits == 1 else 's' }} of {{ game.darts_per_visit }} darts</p>
+  </div>
+  <div class="btn-row">
+    <a class="btn btn-ghost btn-sm" href="{{ back_url }}">Back</a>
+  </div>
+</div>
+
+{% if edit_session %}
+  <div class="flash flash-info" style="margin-bottom: 1rem;">
+    Editing the attempt from {{ edit_session.played_at|datefmt }}. Saving replaces its score.
+  </div>
+{% endif %}
+
+{% if game.variants %}
+  <div class="mode-toggle" role="group" aria-label="Game variant" id="variant-toggle">
+    {% for variant in game.variants %}
+      <button class="mode-btn {{ 'is-active' if variant.key == initial_variant }}"
+              type="button" data-variant="{{ variant.key }}" aria-pressed="{{ 'true' if variant.key == initial_variant else 'false' }}">
+        {{ variant.label }}
+      </button>
+    {% endfor %}
+  </div>
+  <p class="muted variant-note" id="variant-note">
+    {% for variant in game.variants %}{% if variant.key == initial_variant %}{{ variant.description }}{% endif %}{% endfor %}
+  </p>
+{% endif %}
+
+<div id="play-root"
+     class="play-layout"
+     data-mode="{{ mode }}"
+     data-game="{{ game.slug }}"
+     data-week="{{ week if week else '' }}"
+     data-config='{{ config|tojson }}'
+     data-initial='{{ initial_visits|tojson }}'
+     data-session-id="{{ edit_session.id if edit_session else '' }}"
+     data-variant="{{ initial_variant }}"
+     data-pb='{{ pb_by_variant|tojson }}'
+     data-save-url="{{ url_for('api.save_session') }}"
+     data-back-url="{{ back_url }}">
+
+  <section class="panel pad panel-glow">
+    <div class="visit-dots" id="visit-dots" aria-label="Visit progress"></div>
+
+    <div class="target-box">
+      <span class="target-label" id="visit-step">{{ game.visit_noun }} 1 of {{ game.visits }}</span>
+      <div class="target" id="target">{{ game.target_for_visit(0) }}</div>
+      <span class="chip chip-soft" id="target-meta">{{ game.max_points }} pts available</span>
+    </div>
+
+    <div id="input-area" aria-live="polite"></div>
+
+    <p class="muted mono" id="visit-preview" style="margin: 0; font-size: 0.78rem;">
+      Pick a result to record this {{ game.visit_noun|lower }}.
+    </p>
+
+    <div class="pad-actions">
+      <div class="pad-actions-main">
+        <button class="btn btn-primary btn-enter" type="button" id="record-btn">Enter</button>
+        <button class="btn btn-ghost btn-undo" type="button" id="undo-btn">Undo</button>
+      </div>
+      <button class="btn btn-danger btn-sm btn-reset" type="button" id="reset-btn">Reset attempt</button>
+    </div>
+
+    <details class="disclosure">
+      <summary>How this game works</summary>
+      <p class="rules">{{ game.rules }}</p>
+    </details>
+  </section>
+
+  <aside class="live-panel">
+    <section class="panel">
+      <span class="live-score-label" id="live-score-label">Live score</span>
+      <div class="live-score-wrap">
+        <div class="live-score" id="live-score">{{ game.start_points }}<small>{% if game.max_points %}/{{ game.max_points }}{% endif %}</small></div>
+      </div>
+      <div class="btn-row" style="margin-top: 0.6rem;">
+        <span class="chip chip-green" id="live-secondary">0 {{ game.secondary_label|lower }}</span>
+        <span class="chip chip-soft"><span id="visit-count">0/{{ game.visits }}</span> {{ game.visit_noun|lower }}{{ '' if game.visits == 1 else 's' }}</span>
+      </div>
+      <div style="margin-top: 0.9rem;">
+        {% if dart_sets_enabled %}
+          <div class="field dart-set-field">
+            <label for="dart-set-select">Dart set</label>
+            <select id="dart-set-select">
+              {% for dart_set in dart_sets %}
+                <option value="{{ dart_set.id }}" {{ 'selected' if dart_set.id == selected_dart_set_id }}>
+                  {{ dart_set.label }}{{ ' (default)' if dart_set.is_default }}
+                </option>
+              {% endfor %}
+            </select>
+          </div>
+        {% endif %}
+        <button class="btn btn-primary" type="button" id="save-btn" style="width: 100%;" disabled>
+          Save attempt
+        </button>
+      </div>
+      <div style="margin-top: 0.7rem;">
+        {{ pb_chip(pb_by_variant.get(initial_variant, 0), 'Game PB', '/' ~ game.max_points if game.max_points else None, 'pb-value') }}
+      </div>
+      <p class="muted mono" id="pb-caption" style="margin: 0.55rem 0 0; font-size: 0.68rem;">
+        {% if game.variants %}Personal best for this variant.{% elif game.is_bonus %}Across every bonus attempt.{% else %}Across every cycle.{% endif %}
+      </p>
+    </section>
+
+    <section class="panel">
+      <div class="section-head" style="margin-bottom: 0.5rem;">
+        <h2 style="font-size: 0.8rem;">{{ game.visit_noun }} log</h2>
+      </div>
+      <ul class="visit-log" id="visit-log"></ul>
+    </section>
+  </aside>
+</div>
+
+<div id="score-pop-layer" class="score-pop-layer" aria-hidden="true"></div>
+<div id="pb-overlay" class="pb-overlay" hidden aria-live="assertive">
+  <div class="pb-celebration">
+    <span class="pb-celebration-star" aria-hidden="true">★</span>
+    <strong>NEW PERSONAL BEST</strong>
+    <span class="pb-celebration-score" id="pb-overlay-score"></span>
+    <span class="pb-celebration-note" id="pb-overlay-note">Saved to your history.</span>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/play.js') }}" defer></script>
+{% endblock %}

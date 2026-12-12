@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% block title %}Log in{% endblock %}
+{% block body_class %}auth-page{% endblock %}
+
+{% block content %}
+<div class="auth-wrap">
+  <div class="auth-card">
+    <div class="auth-brand">
+      <span class="wordmark">Power Darts Challenge</span>
+      <span class="sub">24-week cycles · 12 routines + bonus</span>
+    </div>
+
+    <section class="panel panel-glow">
+      <h1 style="font-size: 1.3rem;">Welcome back</h1>
+      <p class="muted" style="font-size: 0.88rem;">
+        Private practice log. Accounts are created by invite only.
+      </p>
+
+      <form method="post" action="{{ url_for('auth.login', next=request.args.get('next')) }}" novalidate>
+        {{ form.hidden_tag() }}
+
+        <div class="field">
+          {{ form.email.label }}
+          {{ form.email(autocomplete="email", autofocus=true, inputmode="email") }}
+          {% if form.email.errors %}
+            <ul class="errors">{% for error in form.email.errors %}<li>{{ error }}</li>{% endfor %}</ul>
+          {% endif %}
+        </div>
+
+        <div class="field">
+          {{ form.password.label }}
+          {{ form.password(autocomplete="current-password") }}
+          {% if form.password.errors %}
+            <ul class="errors">{% for error in form.password.errors %}<li>{{ error }}</li>{% endfor %}</ul>
+          {% endif %}
+        </div>
+
+        <div class="field">
+          <label class="checkbox">{{ form.remember() }} {{ form.remember.label.text }}</label>
+        </div>
+
+        {{ form.submit(class="btn btn-primary", style="width: 100%;") }}
+      </form>
+    </section>
+
+    <p class="muted mono" style="text-align: center; font-size: 0.7rem; margin-top: 1rem;">
+      No account? Ask the admin for an invite link.
+    </p>
+  </div>
+</div>
+{% endblock %}

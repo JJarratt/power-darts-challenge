@@ -1,0 +1,85 @@
+{% extends "base.html" %}
+{% block title %}Admin · Invites{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <div>
+    <p class="eyebrow">Admin</p>
+    <h1>Invites</h1>
+    <p class="muted" style="margin: 0;">One-time links. Each works once and expires.</p>
+  </div>
+</div>
+
+{% include "admin/_tabs.html" %}
+
+<div class="grid-2" style="align-items: start;">
+  <section class="panel">
+    <h2 style="font-size: 1rem;">Create an invite</h2>
+    <form method="post" novalidate>
+      {{ form.hidden_tag() }}
+
+      <div class="field">
+        {{ form.email.label }}
+        {{ form.email(autocomplete="off", inputmode="email", placeholder="optional") }}
+        {% if form.email.errors %}
+          <ul class="errors">{% for error in form.email.errors %}<li>{{ error }}</li>{% endfor %}</ul>
+        {% endif %}
+      </div>
+
+      <div class="field">
+        {{ form.days.label }}
+        {{ form.days(min=1, max=90) }}
+        {% if form.days.errors %}
+          <ul class="errors">{% for error in form.days.errors %}<li>{{ error }}</li>{% endfor %}</ul>
+        {% endif %}
+      </div>
+
+      {{ form.submit(class="btn btn-primary") }}
+    </form>
+  </section>
+
+  <section class="panel">
+    <div class="section-head">
+      <h2 style="font-size: 1rem;">Invite links</h2>
+      <span class="muted mono">{{ invites|length }}</span>
+    </div>
+
+    {% if invites %}
+      <ul class="attempt-list">
+        {% for invite in invites %}
+          {% set link = url_for('auth.accept_invite', token=invite.token, _external=True) %}
+          <li class="attempt-item" style="flex-wrap: wrap; align-items: flex-start;">
+            <div style="flex: 1 1 100%; display: grid; gap: 0.45rem;">
+              <div class="btn-row" style="justify-content: space-between;">
+                <span class="mono" style="font-size: 0.72rem;">
+                  {% if invite.used_at %}
+                    <span class="chip chip-soft">used</span>
+                  {% elif invite.expires_at <= now %}
+                    <span class="chip chip-soft">expired</span>
+                  {% else %}
+                    <span class="chip chip-green">open</span>
+                  {% endif %}
+                  {% if invite.email %}{{ invite.email }}{% else %}any email{% endif %}
+                </span>
+                <span class="muted mono" style="font-size: 0.66rem;">{{ invite.expires_at|datefmt }}</span>
+              </div>
+
+              <div class="invite-link">
+                <input id="invite-{{ invite.id }}" type="text" readonly value="{{ link }}">
+                <button class="btn btn-ghost btn-xs" type="button" data-copy-target="#invite-{{ invite.id }}">Copy</button>
+              </div>
+            </div>
+
+            <form method="post" action="{{ url_for('admin.delete_invite', invite_id=invite.id) }}" onsubmit="return confirm('Delete this invite link?');" style="margin-left: auto;">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <button class="btn btn-danger btn-xs" type="submit">Delete</button>
+            </form>
+          </li>
+        {% endfor %}
+      </ul>
+    {% else %}
+      <div class="empty">No invites yet.</div>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}

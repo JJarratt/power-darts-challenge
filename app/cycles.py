@@ -1,0 +1,164 @@
+"""Calendar cycles, Monday-based weeks and the daily challenge gate."""
+
+from __future__ import annotations
+
+from datetime import date, timedelta
+
+from .extensions import db
+from .games import GAME_BY_SLUG, PROGRAM_SEQUENCE, WEEKS, Game
+from .models import ChallengeCycle, PlaySession, User
+
+
+def monday_of(day: date) -> date:
+    return day - timedelta(days=day.weekday())
+
+
+def next_monday(day: date | None = None) -> date:
+    day = day or date.today()
+    return monday_of(day) + timedelta(days=7)
+
+
+def _create_cycle(user: User, start: date, number: int) -> ChallengeCycle:
+    cycle = ChallengeCycle(
+        user=user,
+        number=number,
+        start_date=start,
+        program_sequence=list(PROGRAM_SEQUENCE),
+    )
+    db.session.add(cycle)
+    db.session.flush()
+    return cycle
+
+
+def ensure_cycle(user: User, today: date | None = None) -> ChallengeCycle:
+    """Return the cycle covering today, creating or rolling cycles as needed.
+
+    The rollover is lazy: the first request after a cycle's 24 weeks starts the
+    next cycle on the following Monday. This keeps the app cron-free.
+    """
+    today = today or date.today()
+    cycles = sorted(user.cycles, key=lambda c: (c.start_date, c.number))
+    if not cycles:
+        return _create_cycle(user, monday_of(today), 1)
+
+    covering = [
+        c
+        for c in cycles
+        if c.start_date <= today and (c.end_date is None or c.end_date >= today)
+    ]
+    if covering:
+        cycle = max(covering, key=lambda c: (c.start_date, c.number))
+        if cycle.end_date is None and today > cycle.scheduled_end:
+            cycle.end_date = cycle.scheduled_end
+            cycle = _create_cycle(
+                user, cycle.scheduled_end + timedelta(days=1), cycle.number + 1
+            )
+        return cycle
+
+    future = [c for c in cycles if c.start_date > today]
+    past = [c for c in cycles if c.start_date <= today]
+    if future and past:
+        # A manually scheduled cycle is waiting; the previous one covers today.
+        return max(past, key=lambda c: (c.start_date, c.number))
+    if future:
+        return min(future, key=lambda c: (c.start_date, c.number))
+
+    # The latest cycle has finished. Roll forward until one covers today.
+    cycle = max(cycles, key=lambda c: (c.start_date, c.number))
+    guard = 0
+    while cycle.end_date is not None and cycle.end_date < today:
+        start = cycle.end_date + timedelta(days=1)
+        cycle = _create_cycle(user, start, cycle.number + 1)
+        guard += 1
+        if guard > 200:  # pragma: no cover - defensive
+            break
+        if cycle.start_date <= today <= cycle.scheduled_end:
+            break
+    if cycle.end_date is None and today > cycle.scheduled_end:
+        cycle.end_date = cycle.scheduled_end
+        cycle = _create_cycle(
+            user, cycle.scheduled_end + timedelta(days=1), cycle.number + 1
+        )
+    return cycle
+
+
+def current_week(cycle: ChallengeCycle, today: date | None = None) -> int:
+    return cycle.week_for(today or date.today())
+
+
+def game_for_cycle_week(cycle: ChallengeCycle, week: int) -> Game:
+    if not 1 <= week <= WEEKS:
+        raise ValueError(f"week must be between 1 and {WEEKS}")
+    slugs = cycle.sequence()
+    slug = slugs[week - 1]
+    game = GAME_BY_SLUG.get(slug)
+    if game is None:  # pragma: no cover - defensive against edited data
+        raise ValueError(f"unknown game in program sequence: {slug}")
+    return game
+
+
+def weekly_unlocked(
+    user: User, cycle: ChallengeCycle, today: date | None = None
+) -> bool:
+    """Has the user saved a challenge attempt for today's weekly game?"""
+    today = today or date.today()
+    week = current_week(cycle, today)
+    return (
+        PlaySession.query.filter_by(
+            user_id=user.id,
+            cycle_id=cycle.id,
+            mode="challenge",
+            week_index=week,
+            played_at=today,
+        ).first()
+        is not None
+    )
+
+
+def gate_status(
+    user: User, cycle: ChallengeCycle, today: date | None = None
+) -> dict:
+    """Describe today's challenge gate for the template layer."""
+    today = today or date.today()
+    week = current_week(cycle, today)
+    unlocked = weekly_unlocked(user, cycle, today)
+    game = game_for_cycle_week(cycle, week)
+    return {
+        "week": week,
+        "game": game,
+        "unlocked": unlocked,
+        "week_start": cycle.week_start(week),
+        "week_end": cycle.week_end(week),
+        "needs_first": not unlocked,
+    }
+
+
+def reset_cycle(
+    user: User, start_date: date, today: date | None = None
+) -> ChallengeCycle:
+    """Start a new cycle, archiving the current one.
+
+    The chosen date snaps to its Monday. Old attempts stay attached to the old
+    cycle so all-time statistics survive. A cycle with no attempts can simply
+    be moved, unless the new start is in the future -- then the current cycle
+    keeps running until the scheduled Monday.
+    """
+    today = today or date.today()
+    start = monday_of(start_date)
+    current = ensure_cycle(user, today)
+    if start <= current.start_date:
+        raise ValueError("Choose a start date after the current challenge began.")
+
+    if not current.sessions and start <= today:
+        current.start_date = start
+        current.end_date = None
+        current.program_sequence = list(PROGRAM_SEQUENCE)
+        db.session.flush()
+        return current
+
+    current.end_date = start - timedelta(days=1)
+    number = current.number + 1
+    existing = {c.number for c in user.cycles}
+    while number in existing:
+        number += 1
+    return _create_cycle(user, start, number)

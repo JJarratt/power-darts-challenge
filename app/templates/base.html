@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#282A36">
+  <meta name="color-scheme" content="dark">
+  <meta name="csrf-token" content="{{ csrf_token() }}">
+  <meta name="description" content="Power Darts Challenge — 24-week darts cycles with twelve routines, bonus games and personal-best tracking.">
+  <title>{% block title %}{{ APP_SHORT_NAME }}{% endblock %} · {{ APP_NAME }}</title>
+
+  <link rel="manifest" href="{{ url_for('main.manifest') }}">
+  <link rel="icon" href="{{ url_for('static', filename='icons/icon.svg') }}" type="image/svg+xml">
+  <link rel="icon" href="{{ url_for('static', filename='icons/icon-192.png') }}" sizes="192x192" type="image/png">
+  <link rel="apple-touch-icon" sizes="180x180" href="{{ url_for('static', filename='icons/apple-touch-icon.png', v=2) }}">
+  <link rel="apple-touch-icon" sizes="167x167" href="{{ url_for('static', filename='icons/apple-touch-icon-167.png', v=2) }}">
+  <link rel="apple-touch-icon" sizes="152x152" href="{{ url_for('static', filename='icons/apple-touch-icon-152.png', v=2) }}">
+  <link rel="apple-touch-icon" sizes="120x120" href="{{ url_for('static', filename='icons/apple-touch-icon-120.png', v=2) }}">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black">
+  <meta name="apple-mobile-web-app-title" content="Power Darts">
+
+  <link rel="preload" href="{{ url_for('static', filename='fonts/Monoton-400-normal.woff2') }}" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="{{ url_for('static', filename='fonts/Orbitron-400_900-normal.woff2') }}" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="{{ url_for('static', filename='fonts/Inter-400_700-normal.woff2') }}" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}">
+  <script defer src="{{ url_for('static', filename='js/app.js') }}"></script>
+  {% block head %}{% endblock %}
+</head>
+<body class="{% block body_class %}{% endblock %}">
+  <div class="bg-scene" aria-hidden="true">
+    <div class="bg-sun"></div>
+    <div class="bg-grid"></div>
+  </div>
+
+  <a class="skip-link" href="#main">Skip to content</a>
+
+  <header class="site-header">
+    <a class="brand" href="{{ url_for('main.home') }}" aria-label="POWERDARTS — {{ APP_NAME }} home">
+      <img class="brand-mark" src="{{ url_for('static', filename='icons/icon.svg') }}" alt="" width="38" height="38">
+      <span class="brand-text">POWER<span>DARTS</span></span>
+    </a>
+
+    {% if current_user.is_authenticated %}
+      <nav class="nav" aria-label="Main">
+        <a href="{{ url_for('main.home') }}" class="{{ 'is-active' if request.endpoint == 'main.home' }}">Challenge</a>
+        <a href="{{ url_for('main.games') }}" class="{{ 'is-active' if request.endpoint in ['main.games', 'main.play_game'] }}">Bonus Games</a>
+        <a href="{{ url_for('main.program') }}" class="{{ 'is-active' if request.endpoint == 'main.program' }}">Program</a>
+        <a href="{{ url_for('main.history') }}" class="{{ 'is-active' if request.endpoint == 'main.history' }}">History</a>
+        <a href="{{ url_for('main.progress') }}" class="{{ 'is-active' if request.endpoint == 'main.progress' }}">Progress</a>
+        {% if current_user.is_admin %}
+          <a href="{{ url_for('admin.index') }}" class="{{ 'is-active' if request.blueprint == 'admin' }}">Admin</a>
+        {% endif %}
+      </nav>
+
+      <button id="fullscreen-btn" class="icon-btn" type="button" hidden
+              aria-label="Enter fullscreen" aria-pressed="false" title="Fullscreen">
+        <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none"
+             stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M4 9V4h5"></path><path d="M20 9V4h-5"></path>
+          <path d="M4 15v5h5"></path><path d="M20 15v5h-5"></path>
+        </svg>
+      </button>
+
+      <div class="user-menu">
+        <a class="user-chip" href="{{ url_for('auth.change_password') }}" title="Account settings" aria-label="Account settings for {{ current_user.username }}">
+          <span class="user-dot" aria-hidden="true"></span>
+          <svg class="user-icon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"
+               fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="8" r="3.6"></circle>
+            <path d="M4.5 20a7.5 7.5 0 0 1 15 0"></path>
+          </svg>
+          {{ current_user.username }}
+        </a>
+        <form method="post" action="{{ url_for('auth.logout') }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <button class="btn btn-ghost btn-sm" type="submit">Log out</button>
+        </form>
+      </div>
+    {% endif %}
+  </header>
+
+  <main id="main" class="container">
+    {% with messages = get_flashed_messages(with_categories=true) %}
+      {% if messages %}
+        <div class="flashes">
+          {% for category, message in messages %}
+            <div class="flash flash-{{ category }}" role="status">{{ message }}</div>
+          {% endfor %}
+        </div>
+      {% endif %}
+    {% endwith %}
+
+    {% block content %}{% endblock %}
+  </main>
+
+  <footer class="site-footer">
+    <span class="footer-brand">{{ APP_NAME }}</span>
+    <span class="footer-meta">24 weeks · cycle {{ snapshot.cycle.number if snapshot is defined and snapshot.cycle else 1 }} · {{ TOTAL_MAX_POINTS|num }} points per cycle</span>
+    <a href="{{ url_for('main.about') }}">Rules &amp; scoring</a>
+  </footer>
+
+  <div id="offline-banner" class="offline-banner" hidden role="status">
+    You are offline. Scores need a connection — reconnect to save.
+  </div>
+
+  <button id="install-btn" class="install-btn" hidden type="button">Install app</button>
+
+  {% block scripts %}{% endblock %}
+</body>
+</html>

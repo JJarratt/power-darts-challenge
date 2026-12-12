@@ -1,0 +1,137 @@
+{% extends "base.html" %}
+{% from "_macros.html" import pb_chip, stat, progress_bar, week_tile, attempt_row %}
+{% block title %}Week {{ active.week }} · Cycle {{ snapshot.cycle.number }}{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <div>
+    <p class="eyebrow">Cycle {{ snapshot.cycle.number }} · Week {{ active.week }} of {{ WEEKS }} · {{ snapshot.weeks_played }}/{{ WEEKS }} played</p>
+    <h1>Your challenge</h1>
+    <p class="muted" style="margin: 0;">{{ snapshot.cycle.start_date|datefmt }} – {{ (snapshot.cycle.end_date or snapshot.cycle.scheduled_end)|datefmt }}</p>
+  </div>
+  <div class="btn-row">
+    <a class="btn btn-ghost btn-sm" href="{{ url_for('main.program', cycle=snapshot.cycle.id) }}">Full program</a>
+  </div>
+</div>
+
+<section class="gate-banner {{ 'is-unlocked' if gate.unlocked else 'is-locked' }}">
+  <div>
+    <p class="eyebrow" style="margin-bottom: 0.15rem;">{{ gate.week_start|datefmt }} – {{ gate.week_end|datefmt }}</p>
+    {% if gate.unlocked %}
+      <strong>Today's gate is open.</strong>
+      <span class="muted">All challenge weeks can be played today.</span>
+    {% else %}
+      <strong>Play Week {{ gate.week }} first.</strong>
+      <span class="muted">Saving a completed attempt at {{ gate.game.name }} today unlocks every challenge week.</span>
+    {% endif %}
+  </div>
+  <a class="btn {{ 'btn-primary' if not gate.unlocked else 'btn-ghost' }} btn-sm"
+     href="{{ url_for('main.play', week=gate.week) }}">
+    {{ 'Play again' if active.played else 'Start weekly game' }}
+  </a>
+</section>
+
+<section class="panel panel-glow hero">
+  <div>
+    <p class="eyebrow">Week {{ active.week }} of {{ WEEKS }} · Phase {{ active.phase }}</p>
+    <p class="hero-week">{{ '%02d'|format(active.week) }}<small>/{{ WEEKS }}</small></p>
+    <h2 class="hero-title">{{ active.game.name }}</h2>
+    <p class="hero-tagline">{{ active.game.tagline }}</p>
+    <div class="btn-row hero-actions">
+      <a class="btn btn-primary" href="{{ url_for('main.play', week=active.week) }}">
+        {% if active.played %}Play again{% else %}Start attempt{% endif %}
+      </a>
+      <a class="btn btn-ghost" href="{{ url_for('main.week', week=active.week, cycle=snapshot.cycle.id) }}">Challenge details</a>
+    </div>
+  </div>
+
+  <div class="hero-side">
+    <div>
+      <span class="live-score-label">Week best</span>
+      <div class="score">{{ active.best_points }}<span class="score-max"> / {{ active.game.max_points }}</span></div>
+    </div>
+    <div class="btn-row">
+      {{ pb_chip(game_stats.best_points, 'Game PB') }}
+      <span class="chip chip-soft">{{ active.attempts }} attempt{{ '' if active.attempts == 1 else 's' }}</span>
+      <span class="chip chip-green">{{ active.best_secondary }} {{ active.game.secondary_label|lower }}</span>
+    </div>
+  </div>
+</section>
+
+<section class="section">
+  <div class="stat-grid">
+    {{ stat('Program score', snapshot.program_score|num, 'of ' ~ snapshot.program_max|num, 'neon') }}
+    {{ stat('Weeks played', snapshot.weeks_played ~ '/24', 'one attempt or more') }}
+    {{ stat('Challenge PB total', snapshot.game_best_total|num, 'of ' ~ snapshot.total_max|num, 'green') }}
+    {{ stat('Streak', snapshot.streak ~ ' day' ~ ('' if snapshot.streak == 1 else 's'), 'back-to-back practice') }}
+  </div>
+  <div class="section" style="margin-top: 0.9rem;">
+    <div class="meter-caption" style="margin-bottom: 0.35rem;">
+      <span>Program best progress</span>
+      <span>{{ '%.0f'|format(snapshot.program_pct) }}%</span>
+    </div>
+    {{ progress_bar(snapshot.program_score, snapshot.program_max, 'neon', 'Program best progress') }}
+  </div>
+</section>
+
+<div class="section grid-2">
+  <section class="panel">
+    <div class="section-head">
+      <h2>Up next</h2>
+      <span class="chip chip-soft">W{{ next_up.week if next_up else WEEKS }}</span>
+    </div>
+    {% if next_up %}
+      <p class="eyebrow">{{ next_up.start_date|datefmt }} – {{ next_up.end_date|datefmt }}</p>
+      <h3 style="font-size: 1.15rem;">{{ next_up.game.name }}</h3>
+      <p class="muted">{{ next_up.game.tagline }}</p>
+      <a class="btn btn-ghost btn-sm" href="{{ url_for('main.week', week=next_up.week, cycle=snapshot.cycle.id) }}">Preview week {{ next_up.week }}</a>
+    {% else %}
+      <p class="muted">That is the final week of this cycle — go beat your own scores.</p>
+    {% endif %}
+  </section>
+
+  <section class="panel">
+    <div class="section-head">
+      <h2>Jump back in</h2>
+      <a class="chip chip-pink" href="{{ url_for('main.program', cycle=snapshot.cycle.id) }}">Program</a>
+    </div>
+    <div class="program-grid" style="grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));">
+      {% for offset in range(-2, 3) %}
+        {% set w = active.week + offset %}
+        {% if 1 <= w <= WEEKS %}
+          {% set entry = snapshot.weeks[w - 1] %}
+          {% set is_locked = w != snapshot.current_week and not snapshot.unlocked_today %}
+          {{ week_tile(entry, snapshot.current_week, is_locked, snapshot.cycle) }}
+        {% endif %}
+      {% endfor %}
+    </div>
+  </section>
+</div>
+
+<section class="section">
+  <div class="section-head">
+    <h2>Recent attempts</h2>
+    <a class="btn btn-ghost btn-sm" href="{{ url_for('main.history') }}">All history</a>
+  </div>
+  {% if snapshot.recent %}
+    <div class="table-wrap">
+      <table class="table">
+        <thead>
+          <tr>
+            <th>Date</th><th>Mode</th><th>Game</th><th>Points</th>
+            <th>Results</th><th><span class="sr-only">Actions</span></th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for session in snapshot.recent %}
+            {% set game = GAME_BY_SLUG[session.game_slug] %}
+            {{ attempt_row(session, game) }}
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <div class="empty">No attempts yet. Week {{ active.week }} is waiting.</div>
+  {% endif %}
+</section>
+{% endblock %}

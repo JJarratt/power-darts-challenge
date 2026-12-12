@@ -1,0 +1,250 @@
+{% extends "base.html" %}
+{% from "_macros.html" import pb_chip, stat, progress_bar %}
+{% block title %}Progress{% endblock %}
+
+{% macro chart_card(entry, variant=None) %}
+  {% set game = entry.game %}
+  {% set stats = entry.stats %}
+  {% set ident = game.slug ~ ('-' ~ variant.key if variant else '') %}
+  <section class="panel chart-card">
+    <div class="chart-head">
+      <div>
+        <p class="eyebrow" style="margin-bottom: 0.2rem;">
+          {% if game.is_bonus %}Bonus{% else %}Routine {{ game.order }}{% endif %}
+          {% if variant %} · {{ variant.label }}{% endif %}
+        </p>
+        <h3>{{ game.name }}</h3>
+      </div>
+      {{ pb_chip(stats.best_points, 'PB', '/' ~ game.max_points if game.max_points else None, 'pb-' ~ ident) }}
+    </div>
+
+    {% if entry.chart %}
+      {% set chart = entry.chart %}
+      <div class="chart">
+        <svg viewBox="0 0 {{ chart.width }} {{ chart.height }}" role="img"
+             aria-label="{{ game.name }}{% if variant %} {{ variant.label }}{% endif %} score history, best {{ chart.pb }}{% if game.max_points %} of {{ game.max_points }}{% endif %}">
+          <defs>
+            <linearGradient id="area-{{ ident }}" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="#FF79C6" stop-opacity="0.55"></stop>
+              <stop offset="55%" stop-color="#BD93F9" stop-opacity="0.22"></stop>
+              <stop offset="100%" stop-color="#8BE9FD" stop-opacity="0"></stop>
+            </linearGradient>
+            <linearGradient id="line-{{ ident }}" x1="0" y1="0" x2="1" y2="0">
+              <stop offset="0%" stop-color="#FF79C6"></stop>
+              <stop offset="50%" stop-color="#BD93F9"></stop>
+              <stop offset="100%" stop-color="#8BE9FD"></stop>
+            </linearGradient>
+          </defs>
+
+          <g class="chart-grid">
+            {% for line in chart.grid %}
+              <line x1="{{ chart.padding }}" y1="{{ line.y }}" x2="{{ chart.width - chart.padding }}" y2="{{ line.y }}"></line>
+            {% endfor %}
+          </g>
+
+          <line class="chart-pb" x1="{{ chart.padding }}" y1="{{ chart.pb_y }}" x2="{{ chart.width - chart.padding }}" y2="{{ chart.pb_y }}"></line>
+          <polygon class="chart-area" points="{{ chart.area }}" fill="url(#area-{{ ident }})"></polygon>
+          <polyline class="chart-line" points="{{ chart.polyline }}" stroke="url(#line-{{ ident }})"></polyline>
+
+          {% for dot in chart.dots %}
+            <circle class="chart-dot" cx="{{ dot.x }}" cy="{{ dot.y }}" r="3.4">
+              <title>{{ dot.label }} — {{ dot.points }} pts</title>
+            </circle>
+          {% endfor %}
+        </svg>
+      </div>
+
+      <div class="btn-row" style="justify-content: space-between;">
+        <span class="muted mono" style="font-size: 0.68rem;">
+          {{ chart.count }} attempt{{ '' if chart.count == 1 else 's' }} · {{ stats.darts_thrown|num }} darts · avg {{ stats.average }}
+        </span>
+        <span class="muted mono" style="font-size: 0.68rem;">
+          {{ stats.last_played|datefmt if stats.last_played else '—' }}
+        </span>
+      </div>
+    {% else %}
+      <div class="chart-empty">No attempts yet{% if game.max_points %} · {{ game.max_points }} available{% endif %}</div>
+      {% if game.is_bonus %}
+        <a class="btn btn-ghost btn-sm" href="{{ url_for('main.play_game', slug=game.slug, mode='bonus', variant=variant.key if variant else None) }}">Play now</a>
+      {% else %}
+        <a class="btn btn-ghost btn-sm" href="{{ url_for('main.program') }}">View program</a>
+      {% endif %}
+    {% endif %}
+  </section>
+{% endmacro %}
+
+{% block content %}
+<div class="page-head">
+  <div>
+    <p class="eyebrow">Performance</p>
+    <h1>Progress</h1>
+    <p class="muted" style="margin: 0;">Personal bests and score trends, scoped to this cycle or across every attempt.</p>
+  </div>
+  <div class="btn-row">
+    <a class="btn {{ 'btn-primary' if scope == 'cycle' else 'btn-ghost' }} btn-sm"
+       href="{{ url_for('main.progress', scope='cycle', cycle=cycle.id, dart_set=selected_dart_set or None) }}">This cycle</a>
+    <a class="btn {{ 'btn-primary' if scope == 'all' else 'btn-ghost' }} btn-sm"
+       href="{{ url_for('main.progress', scope='all', cycle=cycle.id, dart_set=selected_dart_set or None) }}">All-time</a>
+    <form method="get" class="inline-form" style="align-items: center;">
+      <input type="hidden" name="scope" value="{{ scope }}">
+      {% if dart_tracking %}
+        <div class="field">
+          <label class="sr-only" for="progress-dart-set">Dart set</label>
+          <select id="progress-dart-set" name="dart_set" onchange="this.form.submit()">
+            <option value="">All sets</option>
+            {% for name in dart_options %}
+              <option value="{{ name }}" {{ 'selected' if selected_dart_set == name }}>{{ name }}</option>
+            {% endfor %}
+            <option value="__none__" {{ 'selected' if selected_dart_set == '__none__' }}>No set</option>
+          </select>
+        </div>
+      {% endif %}
+      <label class="sr-only" for="progress-cycle">Cycle</label>
+      <select id="progress-cycle" name="cycle" onchange="this.form.submit()">
+        {% for option in cycle_options %}
+          <option value="{{ option.cycle.id }}" {{ 'selected' if option.cycle.id == cycle.id }}>
+            Cycle {{ option.cycle.number }}
+          </option>
+        {% endfor %}
+      </select>
+      <noscript><button class="btn btn-ghost btn-sm" type="submit">Go</button></noscript>
+    </form>
+  </div>
+</div>
+
+<section class="panel panel-glow">
+  <div class="stat-grid">
+    {{ stat('Challenge PB total', snapshot.game_best_total|num, 'of ' ~ snapshot.total_max|num, 'neon') }}
+    {{ stat('Cycle ' ~ cycle.number ~ ' score', snapshot.program_score|num, 'of ' ~ snapshot.program_max|num) }}
+    {{ stat('Attempts', snapshot.sessions_count, 'challenge + bonus', 'green') }}
+    {{ stat('Darts thrown', darts_thrown|num, ('challenge · cycle ' ~ cycle.number) if scope == 'cycle' else 'challenge + bonus') }}
+    {{ stat('Current streak', snapshot.streak ~ ' day' ~ ('' if snapshot.streak == 1 else 's'), 'consecutive practice') }}
+  </div>
+  <div style="margin-top: 1rem;">
+    <div class="meter-caption" style="margin-bottom: 0.35rem;">
+      <span>Personal best coverage</span>
+      <span>{{ '%.1f'|format(snapshot.game_pct) }}%</span>
+    </div>
+    {{ progress_bar(snapshot.game_best_total, snapshot.total_max, 'neon', 'Personal best coverage') }}
+  </div>
+</section>
+
+{% if dart_tracking and dart_breakdown %}
+<section class="section panel">
+  <div class="section-head">
+    <h2 style="font-size: 1rem;">Dart sets</h2>
+    <span class="muted mono">{{ 'this cycle' if scope == 'cycle' else 'all-time' }}</span>
+  </div>
+  <div class="table-wrap">
+    <table class="table">
+      <thead>
+        <tr><th>Dart set</th><th>Attempts</th><th>Darts</th><th>Last used</th></tr>
+      </thead>
+      <tbody>
+        {% for row in dart_breakdown %}
+          <tr class="{{ 'is-selected-row' if selected_dart_set and selected_dart_set != '__none__' and selected_dart_set == row.name }}">
+            <td data-label="Dart set">{{ row.name or 'No set' }}</td>
+            <td data-label="Attempts">{{ row.attempts }}</td>
+            <td data-label="Darts">{{ row.darts|num }}</td>
+            <td data-label="Last used">{{ row.last_played|datefmt if row.last_played else '—' }}</td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endif %}
+
+<section class="section">
+  <div class="section-head">
+    <h2>{{ 'This cycle' if scope == 'cycle' else 'All-time' }} routines</h2>
+    <span class="muted mono">{{ 'challenge attempts in cycle ' ~ cycle.number if scope == 'cycle' else 'every challenge cycle' }}</span>
+  </div>
+
+  <div class="grid-2">
+    {% for entry in chart_entries %}
+      {{ chart_card(entry) }}
+    {% endfor %}
+  </div>
+</section>
+
+{% if bonus_entries %}
+<section class="section">
+  <div class="section-head">
+    <h2>Bonus games</h2>
+    <span class="muted mono">separate PBs per variant</span>
+  </div>
+  <div class="grid-2">
+    {% for entry in bonus_entries %}
+      {{ chart_card(entry, entry.variant) }}
+    {% endfor %}
+  </div>
+</section>
+{% endif %}
+
+<section class="section">
+  <div class="section-head">
+    <h2>Cycle history</h2>
+    <span class="muted mono">every 24-week run</span>
+  </div>
+  <div class="table-wrap">
+    <table class="table">
+      <thead>
+        <tr><th>Cycle</th><th>Dates</th><th>Weeks</th><th>Program score</th><th>Attempts</th><th>Status</th></tr>
+      </thead>
+      <tbody>
+        {% for item in snapshot.cycle_summaries %}
+          <tr class="{{ 'is-selected-row' if item.cycle.id == cycle.id }}">
+            <td data-label="Cycle">{{ item.cycle.number }}</td>
+            <td data-label="Dates">{{ item.cycle.start_date|datefmt }} – {{ (item.cycle.end_date or item.cycle.scheduled_end)|datefmt }}</td>
+            <td data-label="Weeks">{{ item.weeks_played }}/24</td>
+            <td data-label="Program score" class="cell-score">{{ item.program_score|num }}<small>/{{ item.program_max|num }}</small></td>
+            <td data-label="Attempts">{{ item.attempts }}</td>
+            <td data-label="Status"><span class="chip chip-soft">{{ item.status|capitalize }}</span></td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section class="section">
+  <div class="section-head">
+    <h2>All-time bests</h2>
+    <span class="muted mono">challenge and bonus</span>
+  </div>
+  <div class="table-wrap">
+    <table class="table">
+      <thead>
+        <tr><th>#</th><th>Game</th><th>Variant</th><th>Best</th><th>Max</th><th>Results</th><th>Attempts</th><th>Average</th></tr>
+      </thead>
+      <tbody>
+        {% for entry in snapshot.games %}
+          <tr>
+            <td data-label="#">{{ entry.game.order }}</td>
+            <td data-label="Game">{{ entry.game.name }}</td>
+            <td data-label="Variant"><span class="muted">—</span></td>
+            <td data-label="Best" class="cell-score {{ 'is-negative' if entry.best_points < 0 }}">{{ entry.best_points }}</td>
+            <td data-label="Max" class="muted">{{ entry.game.max_points or '—' }}</td>
+            <td data-label="Results">{{ entry.best_secondary|secondary(entry.game) }}</td>
+            <td data-label="Attempts">{{ entry.attempts }}</td>
+            <td data-label="Average">{{ entry.average }}</td>
+          </tr>
+        {% endfor %}
+        {% for row in all_time_bonus_rows %}
+          <tr>
+            <td data-label="#">★</td>
+            <td data-label="Game">{{ row.game.name }}</td>
+            <td data-label="Variant">{{ row.variant.label if row.variant else '—' }}</td>
+            <td data-label="Best" class="cell-score {{ 'is-negative' if row.stats.best_points < 0 }}">{{ row.stats.best_points }}</td>
+            <td data-label="Max" class="muted">{{ row.game.max_points or '—' }}</td>
+            <td data-label="Results">{{ row.stats.best_secondary|secondary(row.game) }}</td>
+            <td data-label="Attempts">{{ row.stats.attempts }}</td>
+            <td data-label="Average">{{ row.stats.average }}</td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endblock %}

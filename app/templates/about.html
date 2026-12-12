@@ -1,0 +1,94 @@
+{% extends "base.html" %}
+{% block title %}Rules &amp; scoring{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <div>
+    <p class="eyebrow">Read me</p>
+    <h1>The challenge</h1>
+    <p class="muted" style="margin: 0;">Twelve routines, 24-week cycles, one score to beat: your own.</p>
+  </div>
+</div>
+
+<div class="grid-2">
+  <section class="panel panel-glow">
+    <h2 style="font-size: 1rem;">How the program works</h2>
+    <p style="font-size: 0.9rem;">
+      Every week has one routine. Weeks 1–12 run through the challenge games in order
+      (Phase 1); weeks 13–24 repeat them (Phase 2), so you get a second run at every game.
+      A full 24-week run is a cycle. Finish it and the next cycle starts the following Monday.
+    </p>
+    <ul class="muted" style="font-size: 0.86rem; padding-left: 1.1rem;">
+      <li>Weeks run Monday to Sunday.</li>
+      <li>Play a week as often as you like — your best attempt is the one that counts.</li>
+      <li>Each day, save the current week's game first. That unlocks every challenge week for the rest of the day.</li>
+      <li>The Bonus Games tab is always open and never satisfies the daily gate.</li>
+    </ul>
+    <div class="btn-row" style="margin-top: 0.7rem;">
+      <span class="chip chip-soft">{{ GAMES|length }} routines</span>
+      <span class="chip chip-soft">24 weeks</span>
+      <span class="chip chip-neon">{{ TOTAL_MAX_POINTS|num }} max per cycle</span>
+    </div>
+  </section>
+
+  <section class="panel">
+    <h2 style="font-size: 1rem;">The challenge routines</h2>
+    <p class="muted" style="font-size: 0.86rem;">
+      Each visit is recorded and the total is recomputed on the server.
+    </p>
+    <div class="btn-row">
+      {% for game in GAMES %}
+        <span class="chip chip-soft">{{ game.order }}. {{ game.name }} · {{ game.max_points }}</span>
+      {% endfor %}
+    </div>
+  </section>
+</div>
+
+<section class="section">
+  <div class="section-head">
+    <h2>Rules &amp; scoring</h2>
+    <span class="muted mono">maximum {{ TOTAL_MAX_POINTS|num }}</span>
+  </div>
+  <ol class="rules-list">
+    {% for game in GAMES %}
+      <li>
+        <span class="rules-num">{{ '%02d'|format(game.order) }}</span>
+        <div>
+          <h3>{{ game.name }}</h3>
+          <p>{{ game.rules }}</p>
+          <p style="margin-top: 0.35rem;">
+            <span class="chip chip-soft">{{ game.max_points }} pts</span>
+            <span class="chip chip-soft">{{ game.max_secondary }} {{ game.secondary_label|lower }}</span>
+          </p>
+        </div>
+      </li>
+    {% endfor %}
+  </ol>
+</section>
+
+{% if BONUS_GAMES %}
+<section class="section">
+  <div class="section-head">
+    <h2>Bonus games</h2>
+    <span class="chip chip-cyan">Extra practice</span>
+  </div>
+  <ol class="rules-list">
+    {% for game in BONUS_GAMES %}
+      <li>
+        <span class="rules-num">★</span>
+        <div>
+          <h3>{{ game.name }}</h3>
+          <p>{{ game.rules }}</p>
+          <p class="muted" style="margin-top: 0.35rem;">Extra practice only — bonus attempts never count towards the Program score.</p>
+          <p style="margin-top: 0.35rem;">
+            <span class="chip chip-soft">{{ game.max_points }} pts</span>
+            <span class="chip chip-soft">{{ game.max_secondary }} {{ game.secondary_label|lower }}</span>
+            {% for variant in game.variants %}<span class="chip chip-cyan">{{ variant.label }}</span>{% endfor %}
+          </p>
+        </div>
+      </li>
+    {% endfor %}
+  </ol>
+</section>
+{% endif %}
+{% endblock %}
