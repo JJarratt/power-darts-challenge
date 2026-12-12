@@ -168,7 +168,7 @@ class DartSet(db.Model):
         db.Integer, db.ForeignKey("users.id", ondelete="CASCADE"), nullable=False
     )
     name = db.Column(db.String(80), nullable=False)
-    weight_grams = db.Column(db.Integer)
+    weight_grams = db.Column(db.Float)
     is_default = db.Column(db.Boolean, default=False, nullable=False)
     created_at = db.Column(db.DateTime(timezone=True), default=utcnow, nullable=False)
 
@@ -181,8 +181,15 @@ class DartSet(db.Model):
     @property
     def label(self) -> str:
         if self.weight_grams:
-            return f"{self.name} · {self.weight_grams}g"
+            return f"{self.name} · {self.weight_grams:g}g"
         return self.name
+
+    @property
+    def weight_display(self) -> str:
+        """Weight formatted without a trailing '.0' ('' when unset)."""
+        if self.weight_grams is None:
+            return ""
+        return f"{self.weight_grams:g}"
 
     def __repr__(self) -> str:  # pragma: no cover
         return f"<DartSet {self.name!r}>"

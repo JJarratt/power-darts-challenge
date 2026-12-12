@@ -574,6 +574,51 @@ def test_add_default_dart_set_and_enable_play_dropdown(app, admin_client):
     assert b"22g" in play.data
 
 
+def test_decimal_dart_weight_and_range(app, admin_client):
+    response = _add_set(admin_client, "Bunting", 18.5)
+    assert b"Added Bunting." in response.data
+
+    with app.app_context():
+        dart_set = DartSet.query.one()
+        assert dart_set.weight_grams == 18.5
+        assert dart_set.label == "Bunting · 18.5g"
+        assert dart_set.weight_display == "18.5"
+        set_id = dart_set.id
+
+    _enable_sets(admin_client)
+
+    # The play dropdown shows no "(default)" suffix; the account page does
+    # show the Default designation.
+    play = admin_client.get("/play/1")
+    assert b"18.5g" in play.data
+    assert b"(default)" not in play.data
+    account = admin_client.get("/account/password")
+    assert b"Default" in account.data
+    assert b"18.5g" in account.data
+
+    # The edit path also accepts decimals.
+    admin_client.post(
+        f"/account/darts/{set_id}/edit",
+        data={"name": "Bunting", "weight_grams": "21.5"},
+        follow_redirects=True,
+    )
+    with app.app_context():
+        assert DartSet.query.one().weight_grams == 21.5
+
+    # Weights outside 1-48g are rejected on both paths.
+    response = _add_set(admin_client, "TooHeavy", 48.5)
+    assert b"Added TooHeavy." not in response.data
+    with app.app_context():
+        assert DartSet.query.filter_by(name="TooHeavy").first() is None
+    admin_client.post(
+        f"/account/darts/{set_id}/edit",
+        data={"name": "Bunting", "weight_grams": "0.5"},
+        follow_redirects=True,
+    )
+    with app.app_context():
+        assert DartSet.query.one().weight_grams == 21.5
+
+
 def test_save_session_records_dart_set(app, admin_client):
     _add_set(admin_client, "Bunting 18G", 18)
     _enable_sets(admin_client)

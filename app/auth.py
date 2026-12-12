@@ -242,12 +242,12 @@ def edit_dart_set(set_id: int):
     weight = None
     if weight_raw:
         try:
-            weight = int(weight_raw)
+            weight = float(weight_raw)
         except ValueError:
-            flash("Weight must be a whole number of grams.", "error")
+            flash("Weight must be a number between 1 and 48 grams.", "error")
             return _account_redirect()
-        if not 1 <= weight <= 100:
-            flash("Weight must be between 1 and 100 grams.", "error")
+        if not 1 <= weight <= 48:
+            flash("Weight must be between 1 and 48 grams.", "error")
             return _account_redirect()
 
     clash = DartSet.query.filter(
