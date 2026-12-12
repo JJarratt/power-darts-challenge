@@ -6,6 +6,7 @@ from flask_wtf import FlaskForm
 from wtforms import (
     BooleanField,
     DateField,
+    FloatField,
     IntegerField,
     PasswordField,
     StringField,
@@ -73,10 +74,10 @@ class DartSetForm(FlaskForm):
         validators=[DataRequired(), Length(min=1, max=80)],
         render_kw={"placeholder": "Target 22g", "autocomplete": "off"},
     )
-    weight_grams = IntegerField(
+    weight_grams = FloatField(
         "Weight (g)",
-        validators=[Optional(), NumberRange(min=1, max=100)],
-        render_kw={"placeholder": "22", "inputmode": "numeric"},
+        validators=[Optional(), NumberRange(min=1, max=48)],
+        render_kw={"placeholder": "22", "inputmode": "decimal"},
     )
     submit = SubmitField("Add dart set")
 

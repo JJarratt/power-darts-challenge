@@ -99,7 +99,7 @@
             <select id="dart-set-select">
               {% for dart_set in dart_sets %}
                 <option value="{{ dart_set.id }}" {{ 'selected' if dart_set.id == selected_dart_set_id }}>
-                  {{ dart_set.label }}{{ ' (default)' if dart_set.is_default }}
+                  {{ dart_set.label }}
                 </option>
               {% endfor %}
             </select>
