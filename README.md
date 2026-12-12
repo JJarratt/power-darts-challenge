@@ -100,27 +100,102 @@ all-time stats.
 
 ## Docker
 
+Docker is the recommended way to run this app. The `Dockerfile` bakes the
+application code into the image at build time, so **every** update needs
+`docker compose up -d --build` — a plain `up` just restarts the old image.
+
+### Fresh install from Git
+
+Requires `git`, Docker Engine, and the Compose plugin
+(`docker --version` and `docker compose version` should both answer). The
+repository is public, so the clone needs no credentials:
+
 ```bash
+git clone https://github.com/JJarratt/power-darts-challenge.git
+cd power-darts-challenge
+
 cp .env.example .env
-# edit .env first
+# edit .env before starting (see below)
+
+mkdir -p data
+sudo chown -R 10001:10001 data
 
 docker compose up -d --build
 ```
 
-The app listens on <http://localhost:8000> and stores its SQLite database in
-`./data/app.db` on the host (mounted into the container). `docker compose logs -f`
-shows startup output, including the seeded admin account warning.
+Edit `.env` to set at least:
 
-The container runs as uid 10001, so the mounted `data` directory must be
-writable by that user. On first run, create it and hand it over:
-
-```bash
-mkdir -p data
-sudo chown -R 10001:10001 data
+```dotenv
+SECRET_KEY=<long random string; generate with:
+  python3 -c "import secrets; print(secrets.token_urlsafe(48))">
+ADMIN_EMAIL=you@example.com
+ADMIN_PASSWORD=<a real password; only used on first run to seed the admin>
+ADMIN_USERNAME=admin
+SESSION_COOKIE_SECURE=0
 ```
 
-If you skip this, the container restarts in a loop with
-`attempt to write a readonly database`.
+Keep `SESSION_COOKIE_SECURE=0` for plain HTTP on localhost/a LAN; set it to
+`1` when served over HTTPS (see *Reverse proxy and HTTPS* below).
+`.env` and `data/` are gitignored — never commit them.
+
+The container runs as uid 10001, which is why `data` must be handed over with
+`chown` above. If you skip this, the container restarts in a loop with
+`attempt to write a readonly database`. The app listens on
+<http://localhost:8000> and stores its SQLite database in `./data/app.db` on
+the host (mounted into the container at `/app/data`).
+
+Verify and log in:
+
+```bash
+docker compose ps                    # web should show "healthy" after ~15-30s
+docker compose logs -f               # first run logs the seeded-admin warning
+curl -fsS http://localhost:8000/healthz
+```
+
+Open <http://localhost:8000> and log in with the `ADMIN_*` credentials. You
+will be forced to change the password on first login; then create players or
+send invites from **Admin**.
+
+**Carrying over an existing install instead:** copy your old `.env` and
+`data/app.db*` into the new directory before `docker compose up`, then run
+the `chown` above. History, accounts, and sessions carry over unchanged.
+
+### Updating an existing install
+
+```bash
+cd power-darts-challenge
+git pull --ff-only
+docker compose up -d --build
+curl -fsS http://localhost:8000/healthz && echo OK
+```
+
+`--build` is mandatory: the image contains the code from build time, so
+without it a `git pull` changes nothing that is running. Schema changes are
+additive and applied automatically on container startup, so the restart
+*is* the migration.
+
+Optional safety snapshot before updating (stopping first avoids copying a
+half-written WAL):
+
+```bash
+docker compose stop web
+cp -a data data-backup-$(date +%F)
+docker compose up -d --build
+```
+
+The `data-backup-*` directory is never mounted by Compose (only `./data`
+is), so it is safe to keep next to the checkout.
+
+**Rollback** if an update misbehaves: check out the previous code, rebuild,
+repeat the health check — additive DB columns are simply ignored by older
+code, so no data surgery is needed:
+
+```bash
+git switch --detach v1.0.0    # or any earlier commit
+docker compose up -d --build
+curl -fsS http://localhost:8000/healthz && echo OK
+# back to current: git switch main && docker compose up -d --build
+```
 
 ### Reverse proxy and HTTPS
 
