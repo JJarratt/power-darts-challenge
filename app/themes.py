@@ -24,7 +24,7 @@ class Theme:
 
 DRACULA = Theme(
     slug="dracula",
-    label="Dracula",
+    label="Purple Dracula",
     description="Classic dark violet with neon vapour accents.",
     theme_color="#282A36",
     background_color="#282A36",
@@ -33,7 +33,7 @@ DRACULA = Theme(
 
 MVGREEN = Theme(
     slug="mvgreen",
-    label="MVGreen",
+    label="Green Machine",
     description="Near-black charcoal with signature greens and acid lime.",
     theme_color="#080A08",
     background_color="#080A08",
