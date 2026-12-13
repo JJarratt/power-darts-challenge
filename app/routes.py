@@ -25,6 +25,7 @@ from .cycles import (
     ensure_cycle,
     gate_status,
     game_for_cycle_week,
+    phase_locked_message,
     weekly_unlocked,
 )
 from .extensions import db
@@ -134,7 +135,12 @@ def week(week: int):
     active_cycle = _cycle_for_request()
     is_active = selected.id == active_cycle.id
     current = is_active and week == snapshot["current_week"]
-    locked = (
+    phase_message = (
+        phase_locked_message(active_cycle, week, snapshot["today"])
+        if is_active
+        else None
+    )
+    locked = bool(phase_message) or (
         is_active
         and not current
         and not weekly_unlocked(current_user, active_cycle, snapshot["today"])
@@ -149,6 +155,8 @@ def week(week: int):
         is_active_cycle=is_active,
         is_current=current,
         locked=locked,
+        phase_locked=bool(phase_message),
+        phase_message=phase_message,
         prev_week=week - 1 if week > 1 else None,
         next_week=week + 1 if week < WEEKS else None,
     )
@@ -199,6 +207,15 @@ def play(week: int):
                 game = summary["game"]
         initial_visits = edit_session.visits or []
         initial_variant = edit_session.variant or game.default_variant
+
+    phase_message = (
+        phase_locked_message(cycle, week, snapshot["today"])
+        if not edit_session
+        else None
+    )
+    if phase_message:
+        flash(phase_message, "info")
+        return redirect(url_for("main.week", week=week, cycle=cycle.id))
 
     if (
         not edit_session

@@ -4,6 +4,24 @@
 
 {% set is_current = cycle.status == 'current' %}
 {% set can_play = is_current %}
+{% set current_phase = 1 if snapshot.current_week <= 12 else 2 %}
+
+{% macro phase_section(heading, chip_class, chip_text, entries, snapshot, is_current, current_phase, cycle) %}
+<section class="section cycle-block">
+  <div class="section-head">
+    <h2>{{ heading }}</h2>
+    <span class="chip {{ chip_class }}">{{ chip_text }}</span>
+  </div>
+  <div class="program-grid">
+    {% for entry in entries %}
+      {% set phase_locked = entry.phase != current_phase %}
+      {% set gate_locked = entry.week != snapshot.current_week and not snapshot.unlocked_today %}
+      {% set locked = is_current and (phase_locked or gate_locked) %}
+      {{ week_tile(entry, snapshot.current_week if is_current else None, locked, cycle) }}
+    {% endfor %}
+  </div>
+</section>
+{% endmacro %}
 
 {% block content %}
 <div class="page-head">
@@ -12,7 +30,7 @@
     <h1>The program</h1>
     <p class="muted" style="margin: 0;">
       {% if is_current %}
-        Open any week once today's game is played. Your best attempt in each week is what counts.
+        Open any week in the current phase once today's game is played. Your best attempt in each week is what counts.
       {% elif cycle.status == 'complete' %}
         A finished cycle. Browse its weeks and scores; new attempts run in the current cycle.
       {% else %}
@@ -50,31 +68,13 @@
   </div>
 </section>
 
-<section class="section cycle-block">
-  <div class="section-head">
-    <h2>Phase 1 · weeks 1–12</h2>
-    <span class="chip chip-pink">Foundation</span>
-  </div>
-  <div class="program-grid">
-    {% for entry in snapshot.weeks[:12] %}
-      {% set locked = is_current and entry.week != snapshot.current_week and not snapshot.unlocked_today %}
-      {{ week_tile(entry, snapshot.current_week if is_current else None, locked, cycle) }}
-    {% endfor %}
-  </div>
-</section>
-
-<section class="section cycle-block">
-  <div class="section-head">
-    <h2>Phase 2 · weeks 13–24</h2>
-    <span class="chip chip-cyan">Beat your scores</span>
-  </div>
-  <div class="program-grid">
-    {% for entry in snapshot.weeks[12:] %}
-      {% set locked = is_current and entry.week != snapshot.current_week and not snapshot.unlocked_today %}
-      {{ week_tile(entry, snapshot.current_week if is_current else None, locked, cycle) }}
-    {% endfor %}
-  </div>
-</section>
+{% if is_current and current_phase == 2 %}
+  {{ phase_section('Phase 2 · weeks 13–24', 'chip-cyan', 'Beat your scores', snapshot.weeks[12:], snapshot, is_current, current_phase, cycle) }}
+  {{ phase_section('Phase 1 · weeks 1–12', 'chip-pink', 'Foundation', snapshot.weeks[:12], snapshot, is_current, current_phase, cycle) }}
+{% else %}
+  {{ phase_section('Phase 1 · weeks 1–12', 'chip-pink', 'Foundation', snapshot.weeks[:12], snapshot, is_current, current_phase, cycle) }}
+  {{ phase_section('Phase 2 · weeks 13–24', 'chip-cyan', 'Beat your scores', snapshot.weeks[12:], snapshot, is_current, current_phase, cycle) }}
+{% endif %}
 
 <section class="section">
   <div class="section-head">

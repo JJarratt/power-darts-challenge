@@ -15,7 +15,8 @@ just want to score.
   each week counts. Each twelve-routine phase offers 4,900 points; the full
   24-week cycle offers 9,800.
 - **A daily gate.** Save a completed attempt at the current week's game first;
-  the server then unlocks every challenge game until midnight.
+  the server then unlocks every challenge game in the current phase until
+  midnight. Phase 2 stays locked until it begins by date, then Phase 1 locks.
 - **Bonus games.** Bob's 27 and Cricket Count Up, with their own PBs and
   history, outside the program.
 - **Dart sets and progress.** Track sets down to the gram, filter by set, and

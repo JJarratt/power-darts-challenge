@@ -8,7 +8,13 @@ from datetime import date
 from flask import Blueprint, jsonify, request, url_for
 from flask_login import current_user, login_required
 
-from .cycles import current_week, ensure_cycle, game_for_cycle_week, weekly_unlocked
+from .cycles import (
+    current_week,
+    ensure_cycle,
+    game_for_cycle_week,
+    phase_locked_message,
+    weekly_unlocked,
+)
 from .extensions import db
 from .games import ALL_GAMES, GAME_BY_SLUG, Game, validate_attempt
 from .models import DartSet, PlaySession
@@ -146,6 +152,16 @@ def save_session():
             )
 
         if mode == "challenge":
+            phase_message = phase_locked_message(cycle, week, today)
+            if phase_message:
+                return (
+                    jsonify(
+                        ok=False,
+                        error=phase_message,
+                        current_week=current_week(cycle, today),
+                    ),
+                    403,
+                )
             if week != current_week(cycle, today) and not weekly_unlocked(
                 current_user, cycle, today
             ):

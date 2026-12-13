@@ -17,13 +17,17 @@
       </a>
     {% else %}
       <button class="btn btn-primary" type="button" disabled>
-        {% if locked %}Locked today{% else %}Archived cycle{% endif %}
+        {% if phase_locked %}Phase {{ summary.phase }} locked{% elif locked %}Locked today{% else %}Archived cycle{% endif %}
       </button>
     {% endif %}
   </div>
 </div>
 
-{% if locked %}
+{% if phase_locked %}
+  <div class="flash flash-info" style="margin-bottom: 1rem;">
+    {{ phase_message }}
+  </div>
+{% elif locked %}
   <div class="flash flash-info" style="margin-bottom: 1rem;">
     Play and save this week's game first. The other challenge weeks unlock for the rest of today.
   </div>
