@@ -89,6 +89,19 @@ Cycle and all-time PBs, darts thrown, streaks, a per-set breakdown and a score
 chart for every routine. History adds filters for game, week, mode and dart
 set. There is no CSV export by design; these pages are the reporting surface.
 
+## Themes
+
+![Purple Dracula, Green Machine and Blue Steeltip, left to right](docs/images/themes.png)
+
+Every account picks its own theme in **Account settings → Appearance**, and it
+follows you across devices. **Purple Dracula** is the default dark violet;
+**Green Machine** is a charcoal theme built on greens and acid lime; **Blue
+Steeltip** is the light one, in navy and steel blue. The browser chrome and
+installed PWA colours follow too. Anonymous pages use Purple Dracula.
+
+Themes are token blocks: one registry entry in `app/themes.py` and one
+`[data-theme]` block in `app/static/css/app.css`.
+
 ## Run it
 
 Docker is the recommended way to run it. You'll need `git`, Docker Engine and
@@ -173,19 +186,6 @@ Caddy handles certificates automatically. With nginx, forward `Host`,
 `X-Forwarded-For` and `X-Forwarded-Proto`. Only then set
 `TRUST_PROXY_HEADERS=1`, bind port 8000 to localhost/private networking, and keep
 `SESSION_COOKIE_SECURE=1`.
-
-## Themes
-
-![Purple Dracula, Green Machine and Blue Steeltip, left to right](docs/images/themes.png)
-
-Every account picks its own theme in **Account settings → Appearance**, and it
-follows you across devices. **Purple Dracula** is the default dark violet;
-**Green Machine** is a charcoal theme built on greens and acid lime; **Blue
-Steeltip** is the light one, in navy and steel blue. The browser chrome and
-installed PWA colours follow too. Anonymous pages use Purple Dracula.
-
-Themes are token blocks: one registry entry in `app/themes.py` and one
-`[data-theme]` block in `app/static/css/app.css`.
 
 ## Data and backups
 
