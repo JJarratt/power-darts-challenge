@@ -544,8 +544,8 @@
     var total = totalScore();
     var live = $("live-score");
     if (live) {
-      var max = config.maxPoints ? "<small>/" + config.maxPoints + "</small>" : "";
-      live.innerHTML = String(total.points) + max;
+      var liveValue = live.querySelector(".live-score-value");
+      if (liveValue) liveValue.textContent = String(total.points);
       live.dataset.text = String(total.points);
       live.classList.toggle("is-negative", total.points < 0);
       live.classList.toggle("is-busted", IS_BOBS && total.points <= 0);
@@ -707,18 +707,16 @@
 
   /* -- Score pop -------------------------------------------------------- */
   function popScore(delta) {
-    var layer = $("score-pop-layer");
     var live = $("live-score");
-    if (!layer || !live) return;
+    if (!live) return;
+    var anchor = live.querySelector(".live-score-value") || live;
     var reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     if (reduced) return;
-    var rect = live.getBoundingClientRect();
     var span = document.createElement("span");
     span.className = "score-pop" + (delta < 0 ? " is-negative" : "");
+    span.setAttribute("aria-hidden", "true");
     span.textContent = signed(delta);
-    span.style.left = rect.left + rect.width / 2 + "px";
-    span.style.top = rect.top + "px";
-    layer.appendChild(span);
+    anchor.appendChild(span);
     window.setTimeout(function () {
       if (span.parentNode) span.parentNode.removeChild(span);
     }, 900);
