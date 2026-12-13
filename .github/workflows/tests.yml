@@ -34,3 +34,43 @@ jobs:
 
       - name: Run tests
         run: python -m pytest
+
+  docker:
+    # Prove the deployable artifact boots: build the image, run the entrypoint
+    # (flask migrate + gunicorn) and wait for the database-aware health check.
+    needs: pytest
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Build image
+        run: docker build -t power-darts-challenge:ci .
+
+      - name: Run the container and check health
+        run: |
+          docker run -d --name pdc-ci -p 8000:8000 \
+            -e SECRET_KEY=ci-only-secret-key-0123456789abcdef \
+            -e ADMIN_EMAIL=ci@example.com \
+            -e ADMIN_PASSWORD=ci-only-password \
+            -e ADMIN_USERNAME=ci \
+            -e SESSION_COOKIE_SECURE=0 \
+            power-darts-challenge:ci
+          for attempt in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:8000/healthz; then
+              echo "healthy after ${attempt} attempt(s)"
+              curl -fsS http://127.0.0.1:8000/login | grep -q "Power Darts Challenge"
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "container did not become healthy"
+          docker logs pdc-ci
+          exit 1
+
+      - name: Container logs
+        if: always()
+        run: docker logs pdc-ci || true
+
+      - name: Clean up
+        if: always()
+        run: docker rm -f pdc-ci || true
