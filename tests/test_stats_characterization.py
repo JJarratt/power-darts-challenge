@@ -41,6 +41,7 @@ def _attempt(
             points=points,
             secondary=secondary,
             visits=visits,
+            darts_thrown=len(visits) * 3,
             dart_set_name=dart_set,
         )
     )
@@ -123,6 +124,41 @@ def _seed(app) -> User:
         )
         db.session.commit()
         return user
+
+
+def test_snapshot_game_stats_match_orm_reference(app):
+    """Differential check: SQL-fact aggregation equals plain ORM iteration."""
+    user = _seed(app)
+    today = date.today()
+    with app.app_context():
+        user = db.session.merge(user)
+        rows = (
+            PlaySession.query.filter_by(user_id=user.id)
+            .order_by(PlaySession.played_at.asc(), PlaySession.id.asc())
+            .all()
+        )
+        snapshot = build_snapshot(user, today=today, include_series=True)
+
+        for entry in snapshot["all_games"]:
+            game = entry["game"]
+            gs = [s for s in rows if s.game_slug == game.slug]
+            best = None
+            if gs:
+                if game.lower_is_better:
+                    best = min(gs, key=lambda s: (s.points, s.secondary, s.id))
+                else:
+                    best = max(gs, key=lambda s: (s.points, s.secondary, -s.id))
+            ordered = sorted(gs, key=lambda s: (s.played_at, s.id))
+            assert entry["attempts"] == len(gs), game.slug
+            assert entry["darts_thrown"] == sum(s.darts_thrown for s in gs)
+            assert entry["best_points"] == (best.points if best else 0)
+            assert entry["best_secondary"] == (best.secondary if best else 0)
+            assert entry["average"] == (
+                round(sum(s.points for s in gs) / len(gs), 1) if gs else 0
+            )
+            assert entry["series"] == [
+                (s.played_at, s.points, s.id) for s in ordered
+            ]
 
 
 def test_save_stamps_darts_thrown(app, admin_client):

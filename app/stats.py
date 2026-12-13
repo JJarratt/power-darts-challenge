@@ -1,49 +1,132 @@
-"""Aggregations for the dashboard, program grid and progress charts."""
+"""Aggregations for the dashboard, program grid and progress charts.
+
+The snapshot is built from lightweight attempt facts -- only the columns the
+views display, never the stored dart lists -- so page cost stays flat as
+history grows. Progress opts into per-attempt chart series explicitly.
+"""
 
 from __future__ import annotations
 
 from collections import defaultdict
+from dataclasses import dataclass
 from datetime import date, timedelta
 
+from sqlalchemy import func
+
 from .cycles import current_week, game_for_cycle_week, weekly_unlocked
+from .extensions import db
 from .games import ALL_GAMES, GAMES, GAME_BY_SLUG, Game
 from .models import ChallengeCycle, PlaySession, User
 
 
-def _darts(session: PlaySession) -> int:
-    """Darts actually thrown, stamped at save time with a legacy fallback."""
-    if session.darts_thrown is not None:
-        return session.darts_thrown
+@dataclass(frozen=True)
+class CycleRef:
+    """The only cycle detail an attempt row renders: its number."""
+
+    number: int
+
+
+@dataclass(frozen=True)
+class AttemptFact:
+    """One attempt without its dart-by-dart JSON."""
+
+    id: int
+    game_slug: str
+    mode: str
+    variant: str
+    cycle_id: int | None
+    week_index: int | None
+    played_at: date
+    points: int
+    secondary: int
+    dart_set_name: str
+    darts_thrown: int
+    cycle: CycleRef | None = None
+
+    @property
+    def visits(self):  # templates may still reference it defensively
+        return None
+
+
+def _darts_from_visits(session: PlaySession) -> int:
     game = GAME_BY_SLUG.get(session.game_slug)
     return game.darts_for_visits(session.visits) if game else 0
 
 
-def _best(sessions: list[PlaySession], game: Game) -> PlaySession | None:
-    if not sessions:
-        return None
-    if game.lower_is_better:
-        return min(sessions, key=lambda s: (s.points, s.secondary, s.id))
-    return max(sessions, key=lambda s: (s.points, s.secondary, -s.id))
-
-
-def load_sessions(user_id: int) -> list[PlaySession]:
-    """Every attempt that counts towards stats, in chronological order."""
-    return (
-        PlaySession.query.filter(PlaySession.user_id == user_id)
-        .order_by(PlaySession.played_at.asc(), PlaySession.id.asc())
-        .all()
+def _fact(session: PlaySession) -> AttemptFact:
+    """Convert a full ORM row (tests, legacy callers) to a light fact."""
+    return AttemptFact(
+        id=session.id,
+        game_slug=session.game_slug,
+        mode=session.mode,
+        variant=session.variant or "",
+        cycle_id=session.cycle_id,
+        week_index=session.week_index,
+        played_at=session.played_at,
+        points=session.points,
+        secondary=session.secondary,
+        dart_set_name=session.dart_set_name or "",
+        darts_thrown=session.darts_thrown
+        if session.darts_thrown is not None
+        else _darts_from_visits(session),
+        cycle=CycleRef(session.cycle.number) if session.cycle else None,
     )
 
 
+def load_sessions(user_id: int) -> list[AttemptFact]:
+    """Every attempt that counts towards stats, as light facts."""
+    rows = (
+        db.session.query(
+            PlaySession.id,
+            PlaySession.game_slug,
+            PlaySession.mode,
+            PlaySession.variant,
+            PlaySession.cycle_id,
+            ChallengeCycle.number,
+            PlaySession.week_index,
+            PlaySession.played_at,
+            PlaySession.points,
+            PlaySession.secondary,
+            PlaySession.dart_set_name,
+            func.coalesce(PlaySession.darts_thrown, 0),
+        )
+        .outerjoin(ChallengeCycle, PlaySession.cycle_id == ChallengeCycle.id)
+        .filter(PlaySession.user_id == user_id)
+        .order_by(PlaySession.played_at.asc(), PlaySession.id.asc())
+        .all()
+    )
+    return [
+        AttemptFact(
+            id=row[0],
+            game_slug=row[1],
+            mode=row[2],
+            variant=row[3] or "",
+            cycle_id=row[4],
+            week_index=row[6],
+            played_at=row[7],
+            points=row[8],
+            secondary=row[9],
+            dart_set_name=row[10] or "",
+            darts_thrown=row[11] or 0,
+            cycle=CycleRef(row[5]) if row[5] is not None else None,
+        )
+        for row in rows
+    ]
+
+
+def _facts(sessions: list) -> list[AttemptFact]:
+    return [s if isinstance(s, AttemptFact) else _fact(s) for s in sessions]
+
+
 def filter_by_dart_set(
-    sessions: list[PlaySession], dart_set_name: str
-) -> list[PlaySession]:
-    """Sessions recorded with a particular set name ('' means no set)."""
-    return [s for s in sessions if (s.dart_set_name or "") == dart_set_name]
+    sessions: list[AttemptFact], dart_set_name: str
+) -> list[AttemptFact]:
+    """Attempts recorded with a particular set name ('' means no set)."""
+    return [s for s in sessions if s.dart_set_name == dart_set_name]
 
 
 def dart_set_options(
-    sessions: list[PlaySession], sets: list
+    sessions: list[AttemptFact], sets: list
 ) -> list[str]:
     """Every set name worth offering in a filter, newest feature first."""
     names = {s.dart_set_name for s in sessions if s.dart_set_name}
@@ -51,11 +134,11 @@ def dart_set_options(
     return sorted(names, key=str.lower)
 
 
-def dart_set_breakdown(sessions: list[PlaySession]) -> list[dict]:
+def dart_set_breakdown(sessions: list[AttemptFact]) -> list[dict]:
     """Attempts, darts and last use grouped by the recorded set name."""
     groups: dict[str, dict] = {}
     for session in sessions:
-        name = session.dart_set_name or ""
+        name = session.dart_set_name
         row = groups.setdefault(
             name,
             {
@@ -66,7 +149,7 @@ def dart_set_breakdown(sessions: list[PlaySession]) -> list[dict]:
             },
         )
         row["attempts"] += 1
-        row["darts"] += _darts(session)
+        row["darts"] += session.darts_thrown
         if row["last_played"] is None or session.played_at > row["last_played"]:
             row["last_played"] = session.played_at
     return sorted(
@@ -75,10 +158,23 @@ def dart_set_breakdown(sessions: list[PlaySession]) -> list[dict]:
     )
 
 
+def _best(sessions: list[AttemptFact], game: Game) -> AttemptFact | None:
+    if not sessions:
+        return None
+    if game.lower_is_better:
+        return min(sessions, key=lambda s: (s.points, s.secondary, s.id))
+    return max(sessions, key=lambda s: (s.points, s.secondary, -s.id))
+
+
 def game_stats(
-    game: Game, sessions: list[PlaySession], variant: str | None = None
+    game: Game,
+    sessions: list[AttemptFact],
+    variant: str | None = None,
+    *,
+    include_series: bool = True,
 ) -> dict:
     """Stats for one game, optionally restricted to a variant."""
+    sessions = _facts(sessions)
     gs = [
         s
         for s in sessions
@@ -86,27 +182,31 @@ def game_stats(
     ]
     ordered = sorted(gs, key=lambda s: (s.played_at, s.id))
     best = _best(gs, game)
-    points = [s.points for s in gs]
     stats = {
         "game": game,
         "attempts": len(gs),
-        "darts_thrown": sum(game.darts_for_visits(s.visits) for s in gs),
+        "darts_thrown": sum(s.darts_thrown for s in gs),
         "best": best,
         "best_points": best.points if best else 0,
         "best_secondary": best.secondary if best else 0,
-        "average": round(sum(points) / len(points), 1) if points else 0,
+        "average": round(sum(s.points for s in gs) / len(gs), 1) if gs else 0,
         "last_played": ordered[-1].played_at if ordered else None,
-        "series": [(s.played_at, s.points, s.id) for s in ordered],
+        "series": [
+            (s.played_at, s.points, s.id) for s in ordered
+        ]
+        if include_series
+        else [],
         "variant": variant or "",
         "variant_stats": {},
     }
     for v in game.variants:
         v_sessions = [s for s in gs if s.variant == v.key]
         v_best = _best(v_sessions, game)
+        v_ordered = sorted(v_sessions, key=lambda s: (s.played_at, s.id))
         stats["variant_stats"][v.key] = {
             "variant": v,
             "attempts": len(v_sessions),
-            "darts_thrown": sum(game.darts_for_visits(s.visits) for s in v_sessions),
+            "darts_thrown": sum(s.darts_thrown for s in v_sessions),
             "best": v_best,
             "best_points": v_best.points if v_best else 0,
             "best_secondary": v_best.secondary if v_best else 0,
@@ -115,13 +215,12 @@ def game_stats(
             )
             if v_sessions
             else 0,
-            "last_played": max(
-                (s.played_at for s in v_sessions), default=None
-            ),
+            "last_played": v_ordered[-1].played_at if v_ordered else None,
             "series": [
-                (s.played_at, s.points, s.id)
-                for s in sorted(v_sessions, key=lambda s: (s.played_at, s.id))
-            ],
+                (s.played_at, s.points, s.id) for s in v_ordered
+            ]
+            if include_series
+            else [],
         }
     return stats
 
@@ -129,13 +228,18 @@ def game_stats(
 def week_summary(
     cycle: ChallengeCycle,
     week: int,
-    sessions: list[PlaySession],
+    sessions: list[AttemptFact],
     *,
     today: date | None = None,
-    matching_sessions: list[PlaySession] | None = None,
+    matching_sessions: list[AttemptFact] | None = None,
 ) -> dict:
     game = game_for_cycle_week(cycle, week)
-    candidates = [s for s in sessions if s.week_index == week] if matching_sessions is None else matching_sessions
+    sessions = _facts(sessions)
+    candidates = (
+        [s for s in sessions if s.week_index == week]
+        if matching_sessions is None
+        else matching_sessions
+    )
     week_sessions = sorted(
         candidates,
         key=lambda s: (s.points, s.secondary, -s.id),
@@ -176,18 +280,18 @@ def _cycle_games(cycle: ChallengeCycle) -> list[Game]:
 
 def _cycle_summary(
     cycle: ChallengeCycle,
-    sessions: list[PlaySession],
+    sessions: list[AttemptFact],
     today: date,
     *,
-    cycle_sessions: list[PlaySession] | None = None,
+    cycle_sessions: list[AttemptFact] | None = None,
 ) -> dict:
     challenge = (
         [s for s in sessions if s.mode == "challenge" and s.cycle_id == cycle.id]
         if cycle_sessions is None
         else [s for s in cycle_sessions if s.mode == "challenge"]
     )
-    by_week: dict[int, list[PlaySession]] = defaultdict(list)
-    by_game: dict[str, list[PlaySession]] = defaultdict(list)
+    by_week: dict[int, list[AttemptFact]] = defaultdict(list)
+    by_game: dict[str, list[AttemptFact]] = defaultdict(list)
     for session in challenge:
         by_week[session.week_index].append(session)
         by_game[session.game_slug].append(session)
@@ -211,7 +315,7 @@ def _cycle_summary(
         "cycle": cycle,
         "sessions": challenge,
         "attempts": len(challenge),
-        "darts_thrown": sum(_darts(s) for s in challenge),
+        "darts_thrown": sum(s.darts_thrown for s in challenge),
         "weeks": weeks,
         "weeks_played": sum(1 for w in weeks if w["played"]),
         "program_score": program_score,
@@ -228,9 +332,9 @@ def _cycle_summary(
 
 def _cycle_comparison(
     cycles: list[ChallengeCycle],
-    sessions: list[PlaySession],
+    sessions: list[AttemptFact],
     *,
-    indexed_sessions: dict[tuple[int, str], list[PlaySession]] | None = None,
+    indexed_sessions: dict[tuple[int, str], list[AttemptFact]] | None = None,
 ) -> list[dict]:
     rows = []
     challenge = [s for s in sessions if s.mode == "challenge"]
@@ -258,7 +362,7 @@ def _cycle_comparison(
     return rows
 
 
-def _streak(sessions: list[PlaySession], today: date) -> int:
+def _streak(sessions: list[AttemptFact], today: date) -> int:
     played_days = {s.played_at for s in sessions}
     streak = 0
     cursor = today if today in played_days else today - timedelta(days=1)
@@ -273,23 +377,24 @@ def build_snapshot(
     cycle: ChallengeCycle | None = None,
     *,
     today: date | None = None,
-    sessions: list[PlaySession] | None = None,
+    sessions: list[AttemptFact] | None = None,
+    include_series: bool = False,
 ) -> dict:
-    """One pass over a user's sessions producing everything the views need.
+    """One pass over light attempt facts producing everything the views need.
 
-    ``sessions`` lets a view pre-filter the attempts (for example by dart set);
-    the daily gate and cycle maths still query the database directly.
+    ``sessions`` lets a view pre-filter the attempts (for example by dart set).
+    ``include_series`` is only switched on by Progress, which draws charts.
     """
     today = today or date.today()
     if sessions is None:
         sessions = load_sessions(user.id)
+    sessions = _facts(sessions)
     cycles = sorted(user.cycles, key=lambda c: (c.start_date, c.number))
     active_cycle = cycle or user.cycle_on(today) or (cycles[-1] if cycles else None)
 
-    # Index once instead of rescanning every attempt for every cycle and game.
-    cycle_sessions: dict[int, list[PlaySession]] = defaultdict(list)
-    comparison_sessions: dict[tuple[int, str], list[PlaySession]] = defaultdict(list)
-    game_sessions: dict[str, list[PlaySession]] = defaultdict(list)
+    cycle_sessions: dict[int, list[AttemptFact]] = defaultdict(list)
+    comparison_sessions: dict[tuple[int, str], list[AttemptFact]] = defaultdict(list)
+    game_sessions: dict[str, list[AttemptFact]] = defaultdict(list)
     for session in sessions:
         game_sessions[session.game_slug].append(session)
         if session.mode == "challenge":
@@ -304,7 +409,14 @@ def build_snapshot(
         cycle_summaries[-1] if cycle_summaries else None,
     )
 
-    all_time_games = [game_stats(game, game_sessions.get(game.slug, [])) for game in ALL_GAMES]
+    all_time_games = [
+        game_stats(
+            game,
+            game_sessions.get(game.slug, []),
+            include_series=include_series,
+        )
+        for game in ALL_GAMES
+    ]
     challenge_games = [entry for entry in all_time_games if not entry["game"].is_bonus]
     bonus_games = [entry for entry in all_time_games if entry["game"].is_bonus]
     game_best_total = sum(entry["best_points"] for entry in challenge_games)
@@ -344,7 +456,7 @@ def build_snapshot(
         "cycle_game_best_total": summary["game_best_total"] if summary else 0,
         "cycle_game_pct": summary["game_pct"] if summary else 0,
         "cycle_darts_thrown": summary["darts_thrown"] if summary else 0,
-        "darts_thrown": sum(_darts(s) for s in sessions),
+        "darts_thrown": sum(s.darts_thrown for s in sessions),
         "current_week": active_week,
         "week_by_game": week_by_game,
         "active": active_summary,
