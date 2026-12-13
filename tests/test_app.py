@@ -62,6 +62,45 @@ def test_manifest_and_service_worker(client):
     assert worker.headers["Service-Worker-Allowed"] == "/"
 
 
+def test_theme_defaults_to_dracula(app, client, admin_client):
+    with app.app_context():
+        user = User.query.filter_by(email="admin@test.local").one()
+        assert user.theme == "dracula"
+
+    page = admin_client.get("/play/1")
+    assert b'data-theme="dracula"' in page.data
+    assert b'<meta name="theme-color" content="#282A36">' in page.data
+
+    # Anonymous pages render the default theme too.
+    client.post("/logout")
+    login = client.get("/login")
+    assert b'data-theme="dracula"' in login.data
+
+
+def test_theme_choice_is_validated_and_scoped(app, admin_client):
+    saved = admin_client.post(
+        "/account/theme", data={"theme": "dracula"}, follow_redirects=True
+    )
+    assert b"Theme saved." in saved.data
+
+    rejected = admin_client.post(
+        "/account/theme", data={"theme": "neon-unicorn"}, follow_redirects=True
+    )
+    assert b"Choose a valid theme." in rejected.data
+    with app.app_context():
+        assert User.query.filter_by(email="admin@test.local").one().theme == "dracula"
+
+
+def test_manifest_uses_theme_colors(client, admin_client):
+    anonymous = client.get("/manifest.webmanifest").get_json()
+    assert anonymous["theme_color"] == "#282A36"
+    assert anonymous["background_color"] == "#282A36"
+
+    logged_in = admin_client.get("/manifest.webmanifest").get_json()
+    assert logged_in["theme_color"] == "#282A36"
+    assert logged_in["name"] == "Power Darts Challenge"
+
+
 def test_save_session_scores_server_side(app, admin_client):
     payload = {"week": 1, "visits": _perfect(3)}
     response = admin_client.post("/api/sessions", json=payload)

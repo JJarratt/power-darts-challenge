@@ -1,9 +1,9 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="{{ current_theme.slug }}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#282A36">
+  <meta name="theme-color" content="{{ current_theme.theme_color }}">
   <meta name="color-scheme" content="dark">
   <meta name="csrf-token" content="{{ csrf_token() }}">
   <meta name="description" content="Power Darts Challenge — 24-week darts cycles with twelve routines, bonus games and personal-best tracking.">

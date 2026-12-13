@@ -18,6 +18,7 @@ from .forms import (
     SetPasswordForm,
 )
 from .models import DartSet, Invite, PlaySession, User, utcnow
+from .themes import THEME_BY_SLUG
 
 bp = Blueprint("auth", __name__)
 
@@ -195,6 +196,19 @@ def change_password():
         dart_form=DartSetForm(),
         dart_sets=_ordered_dart_sets(current_user),
     )
+
+
+@bp.post("/account/theme")
+@login_required
+def set_theme():
+    slug = (request.form.get("theme") or "").strip().lower()
+    if slug not in THEME_BY_SLUG:
+        flash("Choose a valid theme.", "error")
+        return _account_redirect()
+    current_user.theme = slug
+    db.session.commit()
+    flash("Theme saved.", "success")
+    return _account_redirect()
 
 
 @bp.post("/account/darts")

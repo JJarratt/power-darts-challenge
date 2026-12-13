@@ -31,6 +31,7 @@ class User(UserMixin, db.Model):
     is_admin = db.Column(db.Boolean, default=False, nullable=False)
     must_change_password = db.Column(db.Boolean, default=False, nullable=False)
     dart_sets_enabled = db.Column(db.Boolean, default=False, nullable=False)
+    theme = db.Column(db.String(20), default="dracula", nullable=False)
     created_at = db.Column(db.DateTime(timezone=True), default=utcnow, nullable=False)
     last_login_at = db.Column(db.DateTime(timezone=True))
 
