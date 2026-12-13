@@ -2199,14 +2199,14 @@ details.disclosure[open] summary {
   color: var(--red);
 }
 
-.score-pop-layer {
-  position: fixed;
-  inset: 0;
-  pointer-events: none;
-  z-index: 65;
+.live-score-value {
+  position: relative;
+  display: inline-block;
 }
 .score-pop {
-  position: fixed;
+  position: absolute;
+  left: 50%;
+  top: 0;
   transform: translate(-50%, 0);
   font-family: var(--font-display);
   font-weight: 900;
@@ -2214,6 +2214,8 @@ details.disclosure[open] summary {
   color: var(--green);
   text-shadow: 0 0 18px rgb(var(--green-rgb) / 0.65);
   animation: score-float 0.85s ease-out forwards;
+  pointer-events: none;
+  z-index: 3;
 }
 .score-pop.is-negative {
   color: var(--red);
