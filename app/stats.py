@@ -11,7 +11,9 @@ from .models import ChallengeCycle, PlaySession, User
 
 
 def _darts(session: PlaySession) -> int:
-    """Darts actually thrown in a stored attempt."""
+    """Darts actually thrown, stamped at save time with a legacy fallback."""
+    if session.darts_thrown is not None:
+        return session.darts_thrown
     game = GAME_BY_SLUG.get(session.game_slug)
     return game.darts_for_visits(session.visits) if game else 0
 

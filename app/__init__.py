@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 import sqlite3
 import sys
@@ -158,6 +159,14 @@ def _verify_schema() -> None:
             "Database schema is out of date; run `flask migrate` before "
             "starting the web process."
         )
+    session_columns = {
+        column["name"] for column in inspector.get_columns("play_sessions")
+    }
+    if "darts_thrown" not in session_columns:
+        raise RuntimeError(
+            "Database schema is out of date; run `flask migrate` before "
+            "starting the web process."
+        )
 
 
 def run_schema_migrations() -> None:
@@ -211,6 +220,10 @@ def _ensure_schema() -> None:
             "ALTER TABLE play_sessions ADD COLUMN dart_set_name "
             "VARCHAR(80) NOT NULL DEFAULT ''"
         )
+    if "darts_thrown" not in session_columns:
+        statements.append(
+            "ALTER TABLE play_sessions ADD COLUMN darts_thrown INTEGER"
+        )
 
     with db.engine.begin() as connection:
         for statement in statements:
@@ -234,6 +247,54 @@ def _ensure_schema() -> None:
             text(
                 "CREATE UNIQUE INDEX IF NOT EXISTS ix_users_session_token "
                 "ON users (session_token)"
+            )
+        )
+
+        # Backfill darts thrown once, in chunks, so the stats rewrite can read a
+        # plain integer column instead of decoding every attempt's visits JSON.
+        from .games import GAME_BY_SLUG
+
+        last_id = 0
+        while True:
+            rows = connection.execute(
+                text(
+                    "SELECT id, game_slug, visits FROM play_sessions "
+                    "WHERE darts_thrown IS NULL AND id > :last ORDER BY id "
+                    "LIMIT 500"
+                ),
+                {"last": last_id},
+            ).fetchall()
+            if not rows:
+                break
+            for row in rows:
+                last_id = row.id
+                game = GAME_BY_SLUG.get(row.game_slug)
+                if game is None:
+                    continue
+                visits = row.visits
+                if isinstance(visits, str):
+                    try:
+                        visits = json.loads(visits)
+                    except ValueError:
+                        continue
+                connection.execute(
+                    text(
+                        "UPDATE play_sessions SET darts_thrown = :darts "
+                        "WHERE id = :id"
+                    ),
+                    {"darts": game.darts_for_visits(visits), "id": row.id},
+                )
+
+        connection.execute(
+            text(
+                "CREATE INDEX IF NOT EXISTS ix_play_sessions_user_mode_played "
+                "ON play_sessions (user_id, mode, played_at)"
+            )
+        )
+        connection.execute(
+            text(
+                "CREATE INDEX IF NOT EXISTS ix_play_sessions_user_game_variant "
+                "ON play_sessions (user_id, game_slug, variant)"
             )
         )
 

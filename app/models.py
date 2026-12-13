@@ -265,6 +265,9 @@ class PlaySession(db.Model):
     ended_reason = db.Column(db.String(32), nullable=False, default="complete")
     rules_version = db.Column(db.String(32), nullable=False, default="")
     visits = db.Column(db.JSON, nullable=False, default=list)
+    # Stamped at save time so aggregates never need to load the dart lists.
+    # NULL only on rows created before the column existed; _darts() falls back.
+    darts_thrown = db.Column(db.Integer)
     created_at = db.Column(db.DateTime(timezone=True), default=utcnow, nullable=False)
     updated_at = db.Column(
         db.DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False
