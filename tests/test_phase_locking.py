@@ -6,7 +6,7 @@ from datetime import date, timedelta
 
 from app.cycles import monday_of
 from app.extensions import db
-from app.models import User
+from app.models import PlaySession, User
 
 
 def _move_cycle_start(app, weeks_ago: int) -> None:
@@ -75,14 +75,17 @@ def test_phase_2_current_locks_phase_1_and_program_reorders(app, admin_client):
     assert phase2_at < phase1_at
 
 
-def test_existing_attempt_can_still_be_edited_in_other_phase(app, admin_client):
+def test_saved_phase_1_attempt_cannot_be_edited_during_phase_2(app, admin_client):
     created = admin_client.post("/api/sessions", json={"week": 1, "visits": [3] * 20})
     session_id = created.get_json()["session"]["id"]
+    assert created.get_json()["session"]["points"] == 300
 
     _move_cycle_start(app, 12)  # Phase 2 by date; week 1 attempt is Phase 1.
 
-    edited = admin_client.post(
+    blocked = admin_client.post(
         "/api/sessions", json={"session_id": session_id, "visits": [1] * 20}
     )
-    assert edited.status_code == 200, edited.get_json()
-    assert edited.get_json()["session"]["points"] == 100
+    assert blocked.status_code == 400
+    assert "cannot be edited" in blocked.get_json()["error"]
+    with app.app_context():
+        assert db.session.get(PlaySession, session_id).points == 300

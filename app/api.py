@@ -88,94 +88,80 @@ def save_session():
     db.session.commit()
     today = date.today()
 
-    session_id = payload.get("session_id")
-    session = None
-    if session_id:
-        try:
-            session_id = _integer(session_id, "session_id")
-        except (TypeError, ValueError, OverflowError):
-            return jsonify(ok=False, error="Invalid session id."), 400
-        session = db.session.get(PlaySession, session_id)
-        if session is None or session.user_id != current_user.id:
-            return jsonify(ok=False, error="Session not found."), 404
+    if payload.get("session_id") not in (None, ""):
+        # Attempts are immutable once saved. Mistakes are corrected with the
+        # pad's Undo/Reset before saving; delete and re-enter a whole attempt if
+        # it was committed by mistake.
+        return (
+            jsonify(
+                ok=False,
+                error="Saved attempts cannot be edited; start a new attempt.",
+            ),
+            400,
+        )
 
-    # Editing keeps the attempt's original mode/game/week; new attempts declare
-    # them. Challenge play is weekly-only, so a new attempt must either name a
-    # week or be a bonus game.
-    if session is not None:
-        mode = session.mode
-        if mode not in {"challenge", "bonus"}:
-            return (
-                jsonify(ok=False, error="Casual play is no longer available."),
-                400,
-            )
-        game = GAME_BY_SLUG.get(session.game_slug)
-        week = session.week_index
+    raw_mode = (payload.get("mode") or "").strip().lower()
+    week_raw = payload.get("week")
+    game_slug = (payload.get("game_slug") or "").strip()
+    game = GAME_BY_SLUG.get(game_slug)
+    week = None
+
+    if raw_mode in {"challenge", ""} and week_raw is not None:
+        try:
+            week = _integer(week_raw, "week")
+        except (TypeError, ValueError, OverflowError):
+            return jsonify(ok=False, error="A valid week is required."), 400
+        if not 1 <= week <= 24:
+            return jsonify(ok=False, error="Week must be between 1 and 24."), 400
+        mode = "challenge"
+        game = game_for_cycle_week(cycle, week)
+    elif raw_mode == "challenge":
+        return jsonify(ok=False, error="A challenge attempt needs a week."), 400
+    elif raw_mode == "bonus" or (
+        raw_mode == "" and game is not None and game.is_bonus
+    ):
         if game is None:
             return jsonify(ok=False, error="Unknown game."), 400
+        if not game.is_bonus:
+            return (
+                jsonify(ok=False, error="That game is not a bonus game."),
+                400,
+            )
+        mode = "bonus"
     else:
-        raw_mode = (payload.get("mode") or "").strip().lower()
-        week_raw = payload.get("week")
-        game_slug = (payload.get("game_slug") or "").strip()
-        game = GAME_BY_SLUG.get(game_slug)
-        week = None
+        return (
+            jsonify(
+                ok=False,
+                error="Choose a challenge week or a bonus game.",
+            ),
+            400,
+        )
 
-        if raw_mode in {"challenge", ""} and week_raw is not None:
-            try:
-                week = _integer(week_raw, "week")
-            except (TypeError, ValueError, OverflowError):
-                return jsonify(ok=False, error="A valid week is required."), 400
-            if not 1 <= week <= 24:
-                return jsonify(ok=False, error="Week must be between 1 and 24."), 400
-            mode = "challenge"
-            game = game_for_cycle_week(cycle, week)
-        elif raw_mode == "challenge":
-            return jsonify(ok=False, error="A challenge attempt needs a week."), 400
-        elif raw_mode == "bonus" or (
-            raw_mode == "" and game is not None and game.is_bonus
-        ):
-            if game is None:
-                return jsonify(ok=False, error="Unknown game."), 400
-            if not game.is_bonus:
-                return (
-                    jsonify(ok=False, error="That game is not a bonus game."),
-                    400,
-                )
-            mode = "bonus"
-        else:
+    if mode == "challenge":
+        phase_message = phase_locked_message(cycle, week, today)
+        if phase_message:
             return (
                 jsonify(
                     ok=False,
-                    error="Choose a challenge week or a bonus game.",
+                    error=phase_message,
+                    current_week=current_week(cycle, today),
                 ),
-                400,
+                403,
             )
-
-        if mode == "challenge":
-            phase_message = phase_locked_message(cycle, week, today)
-            if phase_message:
-                return (
-                    jsonify(
-                        ok=False,
-                        error=phase_message,
-                        current_week=current_week(cycle, today),
+        if week != current_week(cycle, today) and not weekly_unlocked(
+            current_user, cycle, today
+        ):
+            return (
+                jsonify(
+                    ok=False,
+                    error=(
+                        "Play this week's challenge first to unlock the rest "
+                        "of today."
                     ),
-                    403,
-                )
-            if week != current_week(cycle, today) and not weekly_unlocked(
-                current_user, cycle, today
-            ):
-                return (
-                    jsonify(
-                        ok=False,
-                        error=(
-                            "Play this week's challenge first to unlock the rest "
-                            "of today."
-                        ),
-                        current_week=current_week(cycle, today),
-                    ),
-                    403,
-                )
+                    current_week=current_week(cycle, today),
+                ),
+                403,
+            )
 
     variant = (payload.get("variant") or (game.default_variant if game else "")).strip()
     visits = payload.get("visits")
@@ -195,37 +181,28 @@ def save_session():
     is_pb = _is_better(game, score.points, score.secondary, previous)
 
     dart_set = None
-    missing = object()
-    raw_dart_set = payload.get("dart_set_id", missing)
-    preserve_dart_set = session is not None and (
-        raw_dart_set is missing or raw_dart_set == "preserve"
-    )
-    if raw_dart_set == "preserve" and session is None:
-        return jsonify(ok=False, error="Nothing to preserve on a new attempt."), 400
-    if not preserve_dart_set and raw_dart_set not in (None, "", missing):
-        if not current_user.dart_sets_enabled:
-            return jsonify(ok=False, error="Dart set tracking is off."), 400
-        try:
-            dart_set_id = _integer(raw_dart_set, "dart_set_id")
-        except (TypeError, ValueError, OverflowError):
-            return jsonify(ok=False, error="Invalid dart set."), 400
-        dart_set = db.session.get(DartSet, dart_set_id)
-        if dart_set is None or dart_set.user_id != current_user.id:
-            return jsonify(ok=False, error="Dart set not found."), 400
-    elif raw_dart_set is missing and session is None and current_user.dart_sets_enabled:
+    if "dart_set_id" in payload:
+        raw_dart_set = payload.get("dart_set_id")
+        if raw_dart_set not in (None, ""):
+            if not current_user.dart_sets_enabled:
+                return jsonify(ok=False, error="Dart set tracking is off."), 400
+            try:
+                dart_set_id = _integer(raw_dart_set, "dart_set_id")
+            except (TypeError, ValueError, OverflowError):
+                return jsonify(ok=False, error="Invalid dart set."), 400
+            dart_set = db.session.get(DartSet, dart_set_id)
+            if dart_set is None or dart_set.user_id != current_user.id:
+                return jsonify(ok=False, error="Dart set not found."), 400
+        # An explicit null/"" means "No set"; an omitted field uses the default.
+    elif current_user.dart_sets_enabled:
         dart_set = next(
             (item for item in current_user.dart_sets if item.is_default),
             current_user.dart_sets[0] if current_user.dart_sets else None,
         )
 
-    if session is None:
-        session = PlaySession(user_id=current_user.id, played_at=today)
-        db.session.add(session)
-        session.cycle_id = cycle.id if mode == "challenge" else None
-    elif "played_at" in payload:
-        # played_at drives the daily gate and streaks, so it is immutable. The
-        # score pad already preserves the original date during ordinary edits.
-        return jsonify(ok=False, error="An attempt's date cannot be changed."), 400
+    session = PlaySession(user_id=current_user.id, played_at=today)
+    db.session.add(session)
+    session.cycle_id = cycle.id if mode == "challenge" else None
 
     session.week_index = week if mode == "challenge" else None
     session.game_slug = game.slug
@@ -238,15 +215,12 @@ def save_session():
     session.ended_reason = score.ended_reason
     session.rules_version = "1"
     session.visits = normalized
-    if not preserve_dart_set:
-        if dart_set is not None:
-            session.dart_set_id = dart_set.id
-            session.dart_set_name = dart_set.name
-        else:
-            # An explicit null clears the set; an omitted field during editing
-            # preserves it, including a deleted set's historical name.
-            session.dart_set_id = None
-            session.dart_set_name = ""
+    if dart_set is not None:
+        session.dart_set_id = dart_set.id
+        session.dart_set_name = dart_set.name
+    else:
+        session.dart_set_id = None
+        session.dart_set_name = ""
 
     db.session.commit()
 

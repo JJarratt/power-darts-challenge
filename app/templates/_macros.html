@@ -80,11 +80,6 @@
     <td data-label="Darts">{{ game.darts_for_visits(session.visits)|num }}</td>
     {% if show_actions %}
       <td data-label="Actions" class="cell-actions">
-        {% if session.mode == 'challenge' %}
-          <a class="btn btn-ghost btn-xs" href="{{ url_for('main.play', week=session.week_index, cycle=session.cycle_id, edit=session.id) }}">Edit</a>
-        {% elif session.mode == 'bonus' %}
-          <a class="btn btn-ghost btn-xs" href="{{ url_for('main.play_game', slug=session.game_slug, mode=session.mode, edit=session.id) }}">Edit</a>
-        {% endif %}
         <form method="post" action="{{ url_for('main.delete_session', session_id=session.id) }}" data-confirm="Delete this attempt?">
           <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
           <button class="btn btn-danger btn-xs" type="submit">Delete</button>
