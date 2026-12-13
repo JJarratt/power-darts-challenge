@@ -268,12 +268,11 @@ zero or below and saves the partial attempt. Negative plays all 21 rounds and ma
 finish below zero. Classic and Negative have separate PBs.
 
 **Cricket Count Up** is 7 rounds of three darts, one target per round: 20 down to
-15, then the bull. Only darts in the round's target score — a single is face
-value, a double twice that and a treble three times; the outer bull scores 25 and
-the inner bull 50. Darts outside the target score zero with no penalty. The score
-pad shows one row at a time (D · target · T, or D · B for the bull) and advances
-when you press Enter; anything left unfilled counts as a miss. A perfect game is
-1,095.
+15, then the bull. Scoring is in marks: a single is 1 mark, a double 2 and a treble
+3; the outer bull (B) is 1 mark and the inner bull (D) is 2. Darts outside the
+target score no marks and carry no penalty. The score pad shows one row at a time
+(D · target · T, or D · B for the bull) and advances when you press Enter; anything
+left unfilled counts as a miss. A perfect game is 60 marks.
 
 Scores are **always recomputed on the server** from the raw visit inputs; the
 live score pad is only a preview. The scoring engine lives in `app/games.py`, has

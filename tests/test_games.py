@@ -221,16 +221,17 @@ def test_cricket_count_up_scoring():
         "20", "19", "18", "17", "16", "15", "Bull"
     ]
     assert game.pad == "cricket"
-    assert max_score_for(game) == (1095, 21)
+    assert game.score_unit == "marks"
+    assert max_score_for(game) == (60, 21)
 
-    # Perfect rounds: trebles on 20-15, double bull (50) three times.
-    assert score_visits(game, [[3, 3, 3]] * 6 + [[2, 2, 2]]) == (1095, 21)
-    # Singles score face value; outer bull is 25.
-    assert score_visits(game, [[1, 1, 1]] * 7) == (390, 21)
+    # Perfect rounds: trebles on 20-15 (9 marks each), double bulls (2 each).
+    assert score_visits(game, [[3, 3, 3]] * 6 + [[2, 2, 2]]) == (60, 21)
+    # Every dart a single is one mark, outer bulls included.
+    assert score_visits(game, [[1, 1, 1]] * 7) == (21, 21)
     assert score_visits(game, [[0, 0, 0]] * 7) == (0, 0)
-    assert score_visits(game, [[0, 0, 0]] * 6 + [[1, 1, 1]]) == (75, 3)
+    assert score_visits(game, [[0, 0, 0]] * 6 + [[1, 1, 1]]) == (3, 3)
     # A mixed round, and darts thrown counts every dart.
-    assert score_visits(game, [[2, 1, 0]] + [[0, 0, 0]] * 6) == (60, 2)
+    assert score_visits(game, [[2, 1, 0]] + [[0, 0, 0]] * 6) == (3, 2)
     assert game.darts_for_visits([[0, 0, 0]] * 7) == 21
 
     with pytest.raises(ValueError):

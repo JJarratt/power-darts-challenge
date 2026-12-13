@@ -171,6 +171,13 @@
     return "0";
   }
 
+  function scoreUnitSuffix(value) {
+    if (config.scoreUnit === "marks") {
+      return Math.abs(value) === 1 ? " mark" : " marks";
+    }
+    return " pts";
+  }
+
   function cricketDartLabel(code, index) {
     if (!filled(code) || code === 0) return "Miss";
     var target = config.targets[index];
@@ -423,14 +430,15 @@
       button.disabled = full || locked;
       button.setAttribute(
         "aria-label",
-        key.label + ", scores " + points + " points, fills the next dart",
+        key.label + ", scores " + points + scoreUnitSuffix(points) + ", fills the next dart",
       );
       button.innerHTML =
         '<span class="ck-label">' +
         key.label +
         '</span><span class="ck-points">' +
         points +
-        " pts</span>";
+        scoreUnitSuffix(points) +
+        "</span>";
       button.addEventListener("click", function () {
         addCricketDart(key.code);
       });
@@ -467,7 +475,8 @@
           var value = config.pointsByVisit[cursor][key];
           if (typeof value === "number" && value > roundMax) roundMax = value;
         });
-        meta.textContent = roundMax * 3 + " pts available this round";
+        meta.textContent =
+          roundMax * 3 + scoreUnitSuffix(roundMax * 3) + " available this round";
       } else if (config.maxPoints) {
         meta.textContent = config.maxPoints + " pts available";
       }
@@ -497,7 +506,7 @@
       if (filled(value)) {
         var label = inputLabel(value, cursor);
         var score = visitScore(value, cursor);
-        var suffix = " · " + signed(score.points) + " pts";
+        var suffix = " · " + signed(score.points) + scoreUnitSuffix(score.points);
         if (
           config.entry === "darts" &&
           Array.isArray(value) &&
@@ -512,7 +521,7 @@
       } else if (IS_CRICKET) {
         preview.textContent =
           config.targets[cursor] === "Bull"
-            ? "Tap D (50) or B (25) for each dart, then press Enter."
+            ? "Tap D (2 marks) or B (1 mark) for each dart, then press Enter."
             : "Tap D, the target or T for each dart, then press Enter.";
       } else if (config.entry === "darts") {
         preview.textContent = "Pick darts, or press Enter for Miss · Miss · Miss.";
