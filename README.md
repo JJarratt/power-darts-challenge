@@ -295,10 +295,9 @@ Each account has its own theme, chosen in **Account settings → Appearance**
 and applied on every device that user signs in on (the sign-in page itself
 always uses Dracula). **Dracula** (the default) is the classic dark violet
 palette; **MVGreen** is a darker charcoal theme built around MVG greens
-(`#00E640` / `#00B83F`) and acid lime (`#B7F500`); **Traditional** is a light
-theme on warm ivory and parchment with dartboard green (`#24583B`), traditional
-red (`#A83232`) and brass (`#B38A45`), with `color-scheme: light` so native
-controls match. The browser chrome colour, PWA manifest colours and the whole
+(`#00E640` / `#00B83F`) and acid lime (`#B7F500`); **Blue Steeltip** is a light theme
+on a cool blue-grey page with PDC navy (`#142342`), steel blue (`#1E5A8A`) and
+electric blue (`#3B82F6`), with `color-scheme: light` so native controls match. The browser chrome colour, PWA manifest colours and the whole
 interface follow the selected theme; anonymous pages and the offline page use
 Dracula unless you are signed in.
 
