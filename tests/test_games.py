@@ -19,6 +19,7 @@ from app.games import (
     normalize_visit,
     phase_for_week,
     score_attempt,
+    score_visit,
     score_visits,
     week_pairs,
 )
@@ -216,6 +217,16 @@ def test_bonus_games_are_registered():
     for slug in ("bobs-27", "cricket-count-up", "bullseye-count-up"):
         assert GAME_BY_SLUG[slug].is_bonus
         assert GAME_BY_SLUG[slug].slug not in PROGRAM_SEQUENCE
+
+
+def test_score_visit_uses_special_game_secondary_rules():
+    cricket = GAME_BY_SLUG["cricket-count-up"]
+    assert score_visit(cricket, [1, 2, 0], index=0) == (3, 2)
+    assert score_visit(cricket, [2, 0, 0], index=6) == (2, 1)
+
+    bullseye = GAME_BY_SLUG["bullseye-count-up"]
+    assert score_visit(bullseye, [50, 50, 25]) == (125, 2)
+    assert max_score_for(bullseye) == (None, None)
 
 
 def test_bullseye_count_up_scoring():

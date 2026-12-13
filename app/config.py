@@ -1,6 +1,7 @@
 """Application configuration, driven by environment variables."""
 
 import os
+from datetime import timedelta
 from pathlib import Path
 
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -35,8 +36,20 @@ class Config:
     SESSION_COOKIE_SECURE = _as_bool(os.environ.get("SESSION_COOKIE_SECURE"), False)
     REMEMBER_COOKIE_HTTPONLY = True
     REMEMBER_COOKIE_SAMESITE = "Lax"
+    REMEMBER_COOKIE_SECURE = SESSION_COOKIE_SECURE
+    REMEMBER_COOKIE_DURATION = timedelta(days=30)
 
-    WTF_CSRF_TIME_LIMIT = None
+    # Trust forwarded client/IP/host headers only when the backend is private
+    # and exactly one trusted reverse proxy sets them.
+    TRUST_PROXY_HEADERS = _as_bool(os.environ.get("TRUST_PROXY_HEADERS"), False)
+    MAX_CONTENT_LENGTH = int(os.environ.get("MAX_CONTENT_LENGTH", "1000000"))
+    TRUSTED_HOSTS = [
+        host.strip()
+        for host in os.environ.get("TRUSTED_HOSTS", "").split(",")
+        if host.strip()
+    ] or None
+
+    WTF_CSRF_TIME_LIMIT = 12 * 60 * 60
 
     # First-run admin. Only used when the users table is empty.
     ADMIN_EMAIL = os.environ.get("ADMIN_EMAIL", "admin@example.com")

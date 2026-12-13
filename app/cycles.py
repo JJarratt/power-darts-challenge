@@ -48,7 +48,9 @@ def ensure_cycle(user: User, today: date | None = None) -> ChallengeCycle:
     ]
     if covering:
         cycle = max(covering, key=lambda c: (c.start_date, c.number))
-        if cycle.end_date is None and today > cycle.scheduled_end:
+        # Keep rolling while the newly created cycle is also in the past. A
+        # single step left users absent for more than 48 weeks in a stale cycle.
+        while cycle.end_date is None and today > cycle.scheduled_end:
             cycle.end_date = cycle.scheduled_end
             cycle = _create_cycle(
                 user, cycle.scheduled_end + timedelta(days=1), cycle.number + 1
@@ -146,8 +148,33 @@ def reset_cycle(
     today = today or date.today()
     start = monday_of(start_date)
     current = ensure_cycle(user, today)
-    if start <= current.start_date:
+    if current.start_date <= today and start <= current.start_date:
         raise ValueError("Choose a start date after the current challenge began.")
+
+    # A second reset replaces empty scheduled cycles instead of accumulating
+    # overlapping futures. Never delete a scheduled cycle that has attempts.
+    scheduled = [
+        c for c in user.cycles if c.start_date > today and c.id != current.id
+    ]
+    if current.start_date > today and current.sessions:
+        raise ValueError(
+            "A scheduled challenge already has attempts and cannot be replaced."
+        )
+    if any(c.sessions for c in scheduled):
+        raise ValueError(
+            "A scheduled challenge already has attempts and cannot be replaced."
+        )
+    for pending in scheduled:
+        db.session.delete(pending)
+    if scheduled:
+        db.session.flush()
+
+    if current.start_date > today:
+        current.start_date = start
+        current.end_date = None
+        current.program_sequence = list(PROGRAM_SEQUENCE)
+        db.session.flush()
+        return current
 
     if not current.sessions and start <= today:
         current.start_date = start
@@ -162,3 +189,36 @@ def reset_cycle(
     while number in existing:
         number += 1
     return _create_cycle(user, start, number)
+
+
+def repair_empty_duplicate_cycles() -> tuple[int, int]:
+    """Conservatively remove exact-start duplicates with no attempts.
+
+    Returns ``(removed, ambiguous_groups)``. A group containing attempts in more
+    than one cycle is left untouched, as are overlapping cycles with different
+    start dates; those need a human decision rather than destructive migration.
+    """
+    from .models import ChallengeCycle
+
+    groups: dict[tuple[int, date], list[ChallengeCycle]] = {}
+    for cycle in ChallengeCycle.query.all():
+        groups.setdefault((cycle.user_id, cycle.start_date), []).append(cycle)
+
+    removed = 0
+    ambiguous = 0
+    for duplicates in groups.values():
+        if len(duplicates) < 2:
+            continue
+        with_attempts = [c for c in duplicates if c.sessions]
+        if len(with_attempts) > 1:
+            ambiguous += 1
+            continue
+        keep = with_attempts[0] if with_attempts else max(
+            duplicates, key=lambda c: c.number
+        )
+        for cycle in duplicates:
+            if cycle.id != keep.id and not cycle.sessions:
+                db.session.delete(cycle)
+                removed += 1
+    db.session.commit()
+    return removed, ambiguous

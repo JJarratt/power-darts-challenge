@@ -97,7 +97,7 @@
 
   <footer class="site-footer">
     <span class="footer-brand">{{ APP_NAME }}</span>
-    <span class="footer-meta">24 weeks · cycle {{ snapshot.cycle.number if snapshot is defined and snapshot.cycle else 1 }} · {{ TOTAL_MAX_POINTS|num }} points per cycle</span>
+    <span class="footer-meta">24 weeks · cycle {{ snapshot.cycle.number if snapshot is defined and snapshot.cycle else 1 }} · {{ PROGRAM_MAX_POINTS|num }} points per cycle</span>
     <a href="{{ url_for('main.about') }}">Rules &amp; scoring</a>
   </footer>
 

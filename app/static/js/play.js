@@ -49,11 +49,19 @@
       }),
     );
   }
-  var initialVisits = new Array(TOTAL).fill(null);
-  initial.slice(0, TOTAL).forEach(function (value, index) {
-    initialVisits[index] = value;
-  });
-  var visits = initialVisits.slice();
+  var visits;
+  if (OPEN) {
+    visits = initial.slice();
+    TOTAL = visits.length;
+  } else {
+    visits = new Array(TOTAL).fill(null);
+    initial.slice(0, TOTAL).forEach(function (value, index) {
+      visits[index] = value;
+    });
+  }
+  truncateAfterBust();
+  ensureOpenRound();
+  var initialVisits = visits.slice();
   var cursor = isBusted() ? bustIndex() : firstEmpty(0);
   var pending = null;
   var saving = false;
@@ -181,6 +189,28 @@
     return bustIndex() >= 0;
   }
 
+  function truncateAfterBust() {
+    var index = bustIndex();
+    if (index < 0) return -1;
+    if (OPEN) {
+      visits = visits.slice(0, index + 1);
+      TOTAL = visits.length;
+    } else {
+      for (var i = index + 1; i < TOTAL; i += 1) {
+        visits[i] = null;
+      }
+    }
+    return index;
+  }
+
+  function ensureOpenRound() {
+    if (!OPEN || isBusted()) return;
+    if (!visits.length || visits.every(filled)) {
+      visits.push(null);
+      TOTAL = visits.length;
+    }
+  }
+
   function isComplete() {
     if (OPEN) return isBusted();
     if (isBusted()) return true;
@@ -216,6 +246,12 @@
       return Math.abs(value) === 1 ? " mark" : " marks";
     }
     return " pts";
+  }
+
+  function targetFor(index) {
+    var target = config.targets[index];
+    if (!target && OPEN) target = config.targets[0];
+    return target || config.name;
   }
 
   function cricketDartLabel(code, index) {
@@ -458,6 +494,7 @@
           { label: String(config.targets[cursor]), code: 1, middle: true },
           { label: "T", code: 3 },
         ];
+    keys.push({ label: "Miss", code: 0, miss: true });
 
     var pad = document.createElement("div");
     pad.className = "cricket-pad";
@@ -476,9 +513,19 @@
       button.type = "button";
       button.className = "cricket-key" + (key.middle ? " is-middle" : "");
       button.disabled = full || locked;
+      if (key.miss) {
+        button.style.gridColumn = "1 / -1";
+        button.style.minHeight = "56px";
+        button.title = "Keyboard shortcut: M";
+      }
       button.setAttribute(
         "aria-label",
-        key.label + ", scores " + points + scoreUnitSuffix(points) + ", fills the next dart",
+        key.label +
+          ", scores " +
+          points +
+          scoreUnitSuffix(points) +
+          ", fills the next dart" +
+          (key.miss ? ", keyboard shortcut M" : ""),
       );
       button.innerHTML =
         '<span class="ck-label">' +
@@ -501,7 +548,7 @@
 
     var target = $("target");
     if (target) {
-      var targetText = config.targets[cursor] || config.name;
+      var targetText = targetFor(cursor);
       target.textContent = targetText;
       target.dataset.text = targetText;
     }
@@ -578,8 +625,8 @@
       } else if (IS_CRICKET) {
         preview.textContent =
           config.targets[cursor] === "Bull"
-            ? "Tap D (2 marks) or B (1 mark) for each dart, then press Enter."
-            : "Tap D, the target or T for each dart, then press Enter.";
+            ? "Tap D (2 marks), B (1 mark) or Miss for each dart, then press Enter."
+            : "Tap D, the target, T or Miss for each dart, then press Enter.";
       } else if (config.entry === "darts") {
         preview.textContent = "Pick darts, or press Enter for Miss · Miss · Miss.";
       } else {
@@ -637,7 +684,7 @@
       var li = document.createElement("li");
       li.innerHTML =
         '<span class="vl-target">' +
-        (config.targets[i] || "V" + (i + 1)) +
+        targetFor(i) +
         '</span><span class="vl-input">' +
         inputLabel(value, i) +
         '</span><span class="vl-points ' +
@@ -693,8 +740,9 @@
     visits[cursor] = value;
     pending = null;
 
-    if (isBusted()) {
-      cursor = bustIndex();
+    var endedAt = truncateAfterBust();
+    if (endedAt >= 0) {
+      cursor = endedAt;
       renderAll(true, delta);
       window.pdcToast(OPEN ? "Game over — save your attempt." : "Bust — your attempt ends here. Save it.");
       var button = $("save-btn");
@@ -702,6 +750,7 @@
       return;
     }
 
+    ensureOpenRound();
     var wasComplete = false;
     for (var k = 0; k < TOTAL; k += 1) {
       if (!filled(visits[k])) {
@@ -732,6 +781,10 @@
       window.pdcToast("Nothing to undo.");
       return;
     }
+    if (OPEN) {
+      visits = visits.slice(0, index + 1);
+      TOTAL = visits.length;
+    }
     visits[index] = null;
     cursor = index;
     pending = null;
@@ -750,9 +803,14 @@
     return false;
   }
 
+  function blankVisits() {
+    TOTAL = OPEN ? 1 : config.visits;
+    return new Array(TOTAL).fill(null);
+  }
+
   function reset() {
     if (!window.confirm("Clear every round in this attempt?")) return;
-    visits = new Array(TOTAL).fill(null);
+    visits = blankVisits();
     cursor = 0;
     pending = null;
     renderAll(false);
@@ -786,9 +844,20 @@
         pb.points + (pb.max ? " / " + pb.max : "");
     }
     if (note) {
-      note.textContent = pb.first
-        ? "First score saved."
-        : "Previous best: " + pb.previous + ".";
+      if (pb.first) {
+        note.textContent = "First score saved.";
+      } else if (pb.previous === pb.points) {
+        note.textContent =
+          "Previous best: " +
+          pb.previous +
+          ", " +
+          pb.previous_secondary +
+          " " +
+          config.secondaryLabel.toLowerCase() +
+          ".";
+      } else {
+        note.textContent = "Previous best: " + pb.previous + ".";
+      }
     }
     if (overlay) {
       overlay.hidden = false;
@@ -832,7 +901,15 @@
     };
     if (mode === "challenge") payload.week = week;
     var dartSetSelect = $("dart-set-select");
-    if (dartSetSelect) payload.dart_set_id = Number(dartSetSelect.value) || null;
+    if (dartSetSelect) {
+      if (dartSetSelect.value === "preserve") {
+        payload.dart_set_id = "preserve";
+      } else if (dartSetSelect.value === "none" || dartSetSelect.value === "") {
+        payload.dart_set_id = null;
+      } else {
+        payload.dart_set_id = Number(dartSetSelect.value);
+      }
+    }
 
     fetch(saveUrl, {
       method: "POST",
@@ -843,13 +920,49 @@
       body: JSON.stringify(payload),
     })
       .then(function (response) {
-        return response.json().then(function (body) {
-          return { ok: response.ok, body: body };
+        return response.text().then(function (text) {
+          var body = null;
+          if (text) {
+            try {
+              body = JSON.parse(text);
+            } catch (err) {
+              body = null;
+            }
+          }
+
+          if (response.redirected || response.status === 401) {
+            throw new Error(
+              "Your session has expired. Log in again in another tab, then retry saving.",
+            );
+          }
+          if (!body || typeof body !== "object" || Array.isArray(body)) {
+            if (response.status === 400 || response.status === 403) {
+              throw new Error(
+                "Save was rejected because the form or security token expired. Reload the page and try again.",
+              );
+            }
+            if (response.status >= 500) {
+              throw new Error(
+                "The server could not save your attempt (HTTP " +
+                  response.status +
+                  "). Try again shortly.",
+              );
+            }
+            throw new Error(
+              "The server returned an unexpected response (HTTP " +
+                response.status +
+                "). Reload before retrying.",
+            );
+          }
+          return { ok: response.ok, status: response.status, body: body };
         });
       })
       .then(function (result) {
         if (!result.ok || !result.body.ok) {
-          throw new Error((result.body && result.body.error) || "Could not save.");
+          throw new Error(
+            (result.body && result.body.error) ||
+              "Could not save (HTTP " + result.status + ").",
+          );
         }
         var redirectUrl = result.body.redirect || backUrl;
         if (result.body.pb && result.body.pb.is_pb) {
@@ -863,7 +976,11 @@
       .catch(function (error) {
         saving = false;
         if (saveButton) saveButton.disabled = !isComplete();
-        window.pdcToast(error.message || "Could not save. Check your connection.", true);
+        var message =
+          error instanceof TypeError
+            ? "Could not save. Check your connection and try again."
+            : error.message;
+        window.pdcToast(message || "Could not save. Check your connection and try again.", true);
       });
   }
 
@@ -893,7 +1010,7 @@
     }
     variant = next;
     root.dataset.variant = variant;
-    visits = new Array(TOTAL).fill(null);
+    visits = blankVisits();
     cursor = 0;
     pending = null;
     saving = false;
@@ -919,9 +1036,11 @@
   }
 
   function isDirty() {
-    if (saving || allowLeave) return false;
+    if (allowLeave) return false;
+    if (saving) return true;
     if (hasPendingInput()) return true;
-    for (var i = 0; i < TOTAL; i += 1) {
+    var length = Math.max(visits.length, initialVisits.length);
+    for (var i = 0; i < length; i += 1) {
       var now = visits[i];
       var then = initialVisits[i];
       var nowEmpty = !filled(now);
@@ -1008,9 +1127,10 @@
       } else {
         undo();
       }
-    } else if (IS_CRICKET && /^[dt]$/i.test(event.key)) {
+    } else if (IS_CRICKET && /^[dtm]$/i.test(event.key)) {
       event.preventDefault();
-      var cricketCode = event.key.toLowerCase() === "d" ? 2 : 3;
+      var cricketKey = event.key.toLowerCase();
+      var cricketCode = cricketKey === "d" ? 2 : cricketKey === "t" ? 3 : 0;
       if (cricketCode === 3 && config.targets[cursor] === "Bull") return;
       addCricketDart(cricketCode);
     } else if (/^[1-9]$/.test(event.key) && config.entry !== "darts") {

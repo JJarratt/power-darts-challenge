@@ -34,7 +34,10 @@ def index():
     return render_template(
         "admin/index.html",
         user_count=User.query.count(),
-        invite_count=Invite.query.filter(Invite.used_at.is_(None)).count(),
+        invite_count=Invite.query.filter(
+            Invite.used_at.is_(None),
+            Invite.expires_at > utcnow(),
+        ).count(),
         recent_users=User.query.order_by(User.created_at.desc()).limit(8).all(),
     )
 

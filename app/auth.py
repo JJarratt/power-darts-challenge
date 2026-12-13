@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
-import threading
 import time
 
 from flask import Blueprint, flash, redirect, render_template, request, url_for
 from flask_login import current_user, login_required, login_user, logout_user
+from sqlalchemy import update
+from sqlalchemy.exc import IntegrityError
 
 from .cycles import ensure_cycle, next_monday, reset_cycle
 from .extensions import db
@@ -17,36 +18,40 @@ from .forms import (
     ResetChallengeForm,
     SetPasswordForm,
 )
-from .models import DartSet, Invite, PlaySession, User, utcnow
+from .models import DartSet, Invite, LoginAttempt, PlaySession, User, utcnow
 from .themes import THEME_BY_SLUG
 
 bp = Blueprint("auth", __name__)
 
-# Very small in-process login throttle. Good enough for a household server;
-# put a reverse proxy rate limit in front for anything public.
-_ATTEMPTS: dict[str, list[float]] = {}
-_ATTEMPT_LOCK = threading.Lock()
+# Database-backed so every Gunicorn worker enforces the same limit. Rows are
+# scoped to both client address and normalised email to avoid one shared-IP
+# user locking every other account out.
 _WINDOW_SECONDS = 300
 _MAX_ATTEMPTS = 12
 
 
 def _throttled(key: str) -> bool:
-    now = time.time()
-    with _ATTEMPT_LOCK:
-        history = [t for t in _ATTEMPTS.get(key, []) if now - t < _WINDOW_SECONDS]
-        _ATTEMPTS[key] = history
-        return len(history) >= _MAX_ATTEMPTS
+    cutoff = time.time() - _WINDOW_SECONDS
+    return (
+        LoginAttempt.query.filter(
+            LoginAttempt.key == key,
+            LoginAttempt.attempted_at >= cutoff,
+        ).count()
+        >= _MAX_ATTEMPTS
+    )
 
 
 def _record_attempt(key: str) -> None:
     now = time.time()
-    with _ATTEMPT_LOCK:
-        _ATTEMPTS.setdefault(key, []).append(now)
+    LoginAttempt.query.filter(
+        LoginAttempt.attempted_at < now - _WINDOW_SECONDS
+    ).delete(synchronize_session=False)
+    db.session.add(LoginAttempt(key=key, attempted_at=now))
+    db.session.commit()
 
 
 def _clear_attempts(key: str) -> None:
-    with _ATTEMPT_LOCK:
-        _ATTEMPTS.pop(key, None)
+    LoginAttempt.query.filter_by(key=key).delete(synchronize_session=False)
 
 
 def _safe_next(target: str | None) -> str | None:
@@ -91,12 +96,12 @@ def login():
 
     form = LoginForm()
     if form.validate_on_submit():
-        key = request.remote_addr or "unknown"
+        email = form.email.data.strip().lower()
+        key = f"{request.remote_addr or 'unknown'}|{email}"
         if _throttled(key):
             flash("Too many attempts. Please wait a few minutes.", "error")
             return render_template("login.html", form=form), 429
 
-        email = form.email.data.strip().lower()
         user = User.query.filter_by(email=email).first()
         if user and user.check_password(form.password.data):
             _clear_attempts(key)
@@ -145,7 +150,9 @@ def accept_invite(token: str):
             form.email.data = invite.email
 
     if form.validate_on_submit():
-        email = form.email.data.strip().lower()
+        # A targeted invite determines the account email on the server; the
+        # editable form value is never authoritative.
+        email = (invite.email or form.email.data).strip().lower()
         username = form.username.data.strip()
 
         if User.query.filter_by(email=email).first():
@@ -153,20 +160,52 @@ def accept_invite(token: str):
         elif User.query.filter_by(username=username).first():
             form.username.errors.append("That username is taken.")
         else:
+            now = utcnow()
+            # Claim the token atomically. A concurrent acceptance sees zero
+            # rows and cannot create a second account from the same invite.
+            claimed = db.session.execute(
+                update(Invite)
+                .where(
+                    Invite.id == invite.id,
+                    Invite.used_at.is_(None),
+                    Invite.expires_at > now,
+                )
+                .values(used_at=now)
+                .execution_options(synchronize_session=False)
+            )
+            if claimed.rowcount != 1:
+                db.session.rollback()
+                return (
+                    render_template(
+                        "invite.html",
+                        invite=invite,
+                        form=None,
+                        invalid_message=(
+                            "This invite has already been used or has expired."
+                        ),
+                    ),
+                    410,
+                )
+
             user = User(email=email, username=username)
             user.set_password(form.password.data)
             db.session.add(user)
-            db.session.flush()
-
-            invite.used_at = utcnow()
-            ensure_cycle(user)
-            db.session.commit()
-
-            login_user(user)
-            user.last_login_at = utcnow()
-            db.session.commit()
-            flash(f"Welcome, {user.username}.", "success")
-            return redirect(url_for("main.home"))
+            invite.used_at = now
+            try:
+                db.session.flush()
+                ensure_cycle(user)
+                db.session.commit()
+            except IntegrityError:
+                db.session.rollback()
+                form.username.errors.append(
+                    "That email or username is already registered. Please try again."
+                )
+            else:
+                login_user(user)
+                user.last_login_at = utcnow()
+                db.session.commit()
+                flash(f"Welcome, {user.username}.", "success")
+                return redirect(url_for("main.home"))
 
     return render_template("invite.html", invite=invite, form=form, invalid_message=None)
 
@@ -181,6 +220,9 @@ def change_password():
         else:
             current_user.set_password(form.password.data)
             current_user.must_change_password = False
+            # set_password rotates the authentication token. Refresh only this
+            # browser; every other session and remember cookie stays revoked.
+            login_user(current_user._get_current_object())
             db.session.commit()
             flash("Password updated.", "success")
             return redirect(url_for("main.home"))

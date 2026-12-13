@@ -45,7 +45,12 @@ bp = Blueprint("main", __name__)
 
 
 def _cycle_for_request() -> ChallengeCycle:
-    return ensure_cycle(current_user)
+    # Page GETs can trigger a lazy rollover. Commit it here so request teardown
+    # cannot roll the new cycle back; API saves and manual resets own their
+    # transactions separately.
+    cycle = ensure_cycle(current_user)
+    db.session.commit()
+    return cycle
 
 
 def _select_cycle(cycle_id: int | None = None) -> ChallengeCycle:
@@ -84,9 +89,9 @@ def _dart_set_context(edit_session: PlaySession | None = None) -> dict:
         selected = next(
             (item for item in sets if item.id == edit_session.dart_set_id), None
         )
-    if selected is None:
+    if selected is None and edit_session is None:
         selected = next((item for item in sets if item.is_default), None)
-    if selected is None and sets:
+    if selected is None and edit_session is None and sets:
         selected = sets[0]
     return {
         "dart_sets": sets,
@@ -237,7 +242,13 @@ def play_game(slug: str):
 
     edit_session = None
     initial_visits: list = []
-    initial_variant = request.args.get("variant") or game.default_variant
+    requested_variant = request.args.get("variant") or game.default_variant
+    valid_variants = {item.key for item in game.variants}
+    initial_variant = (
+        requested_variant
+        if requested_variant in valid_variants
+        else game.default_variant
+    )
     session_id = request.args.get("edit", type=int)
     if session_id:
         edit_session = db.session.get(PlaySession, session_id)
@@ -259,7 +270,11 @@ def play_game(slug: str):
         if not game.is_bonus:
             abort(404)
         initial_visits = edit_session.visits or []
-        initial_variant = edit_session.variant or initial_variant
+        initial_variant = (
+            (edit_session.variant or initial_variant)
+            if game.variants
+            else ""
+        )
 
     game_stats_entry = _game_entry(snapshot, game)
     return render_template(
@@ -346,18 +361,30 @@ def history():
         query = query.filter(PlaySession.dart_set_name == dart_set)
 
     total = query.count()
+    per_page = current_app.config["MAX_SESSIONS_PER_PAGE"]
+    total_pages = max(1, (total + per_page - 1) // per_page)
+    page = min(request.args.get("page", type=int) or 1, total_pages)
+    if page < 1:
+        page = 1
     sessions = (
         query.order_by(PlaySession.played_at.desc(), PlaySession.id.desc())
-        .limit(current_app.config["MAX_SESSIONS_PER_PAGE"])
+        .offset((page - 1) * per_page)
+        .limit(per_page)
         .all()
     )
+
+    def history_page_url(target_page: int) -> str:
+        args = request.args.to_dict()
+        args["page"] = str(target_page)
+        return url_for("main.history", **args)
+
     cycle_for_names = selected_cycle or active
     week_options = [
         (w, game_for_cycle_week(cycle_for_names, w).name) for w in range(1, WEEKS + 1)
     ]
     snapshot = build_snapshot(current_user, active)
     dart_options = (
-        dart_set_options(load_sessions(current_user.id), current_user.dart_sets)
+        dart_set_options(snapshot["sessions"], current_user.dart_sets)
         if dart_tracking
         else []
     )
@@ -375,6 +402,12 @@ def history():
         cycle_options=cycle_choices(snapshot),
         week_options=week_options,
         total=total,
+        page=page,
+        total_pages=total_pages,
+        per_page=per_page,
+        history_page_url=history_page_url,
+        showing_start=(page - 1) * per_page + 1 if sessions else 0,
+        showing_end=(page - 1) * per_page + len(sessions),
     )
 
 

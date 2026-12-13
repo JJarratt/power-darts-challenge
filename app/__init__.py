@@ -2,14 +2,18 @@
 
 from __future__ import annotations
 
+import os
 import sqlite3
+import sys
 from datetime import date, datetime
 from pathlib import Path
 
 import click
-from flask import Flask, render_template
+from flask import Flask, current_app, jsonify, redirect, render_template, request, url_for
+from flask_login import current_user
 from flask_wtf.csrf import CSRFError
 from sqlalchemy import event
+from werkzeug.middleware.proxy_fix import ProxyFix
 from sqlalchemy.engine import Engine
 from sqlalchemy.exc import IntegrityError
 
@@ -38,11 +42,22 @@ def _sqlite_pragmas(dbapi_connection, _connection_record):
         return
     cursor = dbapi_connection.cursor()
     try:
-        cursor.execute("PRAGMA journal_mode=WAL")
+        # Foreign keys are an integrity requirement and must not be skipped
+        # merely because the WAL pragma is unavailable on a filesystem.
         cursor.execute("PRAGMA foreign_keys=ON")
-        cursor.execute("PRAGMA synchronous=NORMAL")
-    except sqlite3.DatabaseError:
-        pass
+        cursor.execute("PRAGMA foreign_keys")
+        row = cursor.fetchone()
+        enabled = row[0] if row else None
+        if enabled != 1:
+            raise RuntimeError("SQLite foreign-key enforcement could not be enabled")
+        try:
+            cursor.execute("PRAGMA journal_mode=WAL")
+        except sqlite3.DatabaseError:
+            pass
+        try:
+            cursor.execute("PRAGMA synchronous=NORMAL")
+        except sqlite3.DatabaseError:
+            pass
     finally:
         cursor.close()
 
@@ -50,6 +65,28 @@ def _sqlite_pragmas(dbapi_connection, _connection_record):
 def create_app(config_object: type[Config] | object = Config) -> Flask:
     app = Flask(__name__)
     app.config.from_object(config_object)
+
+    secret = str(app.config.get("SECRET_KEY") or "")
+    placeholders = {
+        "dev-only-insecure-change-me",
+        "change-me-to-a-long-random-string",
+        "change-me",
+        "changeme",
+    }
+    if not app.config["TESTING"] and (
+        len(secret) < 32 or secret in placeholders
+    ):
+        raise RuntimeError(
+            "SECRET_KEY must be a non-placeholder random value of at least "
+            "32 characters before starting the application."
+        )
+
+    if app.config.get("TRUST_PROXY_HEADERS"):
+        # Only safe when direct backend access is blocked and one trusted proxy
+        # supplies these headers. See .env.example.
+        app.wsgi_app = ProxyFix(
+            app.wsgi_app, x_for=1, x_proto=1, x_host=1
+        )
 
     _ensure_sqlite_directory(app)
 
@@ -60,10 +97,10 @@ def create_app(config_object: type[Config] | object = Config) -> Flask:
     from .models import User
 
     @login_manager.user_loader
-    def load_user(user_id: str):
-        if not user_id or not str(user_id).isdigit():
+    def load_user(session_token: str):
+        if not session_token or len(session_token) > 64:
             return None
-        return db.session.get(User, int(user_id))
+        return User.query.filter_by(session_token=session_token).first()
 
     from . import admin, api, auth, routes
 
@@ -72,22 +109,61 @@ def create_app(config_object: type[Config] | object = Config) -> Flask:
     app.register_blueprint(admin.bp)
     app.register_blueprint(api.bp)
 
-    if app.config["SECRET_KEY"] in {"", "dev-only-insecure-change-me"}:
-        app.logger.warning(
-            "SECRET_KEY is not set. Sessions are signed with a public default; "
-            "set SECRET_KEY before exposing this app to a network."
-        )
-
+    _register_auth_guard(app)
     _register_context(app)
     _register_cli(app)
     _register_errors(app)
 
     with app.app_context():
-        db.create_all()
-        _ensure_schema()
-        ensure_seed_admin(app)
+        running_migration = any(
+            argument in {"migrate", "init-db"} for argument in sys.argv[1:]
+        )
+        if app.config["TESTING"] or os.environ.get("RUN_SCHEMA_MIGRATIONS") == "1":
+            run_schema_migrations()
+            ensure_seed_admin(app)
+        elif running_migration:
+            # The CLI command itself will run migrations; do not verify or seed
+            # against a database that may not exist yet.
+            pass
+        elif os.environ.get("VERIFY_SCHEMA_ON_STARTUP", "1") == "1":
+            _verify_schema()
+            ensure_seed_admin(app)
 
     return app
+
+
+def _verify_schema() -> None:
+    """Fail fast when a web worker starts before the one-off migration."""
+    from sqlalchemy import inspect
+
+    inspector = inspect(db.engine)
+    tables = set(inspector.get_table_names())
+    required = {
+        "users",
+        "challenge_cycles",
+        "dart_sets",
+        "play_sessions",
+        "invites",
+        "login_attempts",
+    }
+    missing = required - tables
+    if missing:
+        raise RuntimeError(
+            "Database schema is missing tables "
+            f"{sorted(missing)}; run `flask migrate` before starting the web process."
+        )
+    user_columns = {column["name"] for column in inspector.get_columns("users")}
+    if "session_token" not in user_columns:
+        raise RuntimeError(
+            "Database schema is out of date; run `flask migrate` before "
+            "starting the web process."
+        )
+
+
+def run_schema_migrations() -> None:
+    """Create tables and apply additive upgrades in one explicit step."""
+    db.create_all()
+    _ensure_schema()
 
 
 def _ensure_schema() -> None:
@@ -103,6 +179,14 @@ def _ensure_schema() -> None:
     statements: list[str] = []
 
     user_columns = {column["name"] for column in inspector.get_columns("users")}
+    if "session_token" not in user_columns:
+        # Existing rows receive individual random values below before the
+        # unique index is created. Numeric Flask-Login cookies are deliberately
+        # not accepted after this migration, so old sessions are logged out.
+        statements.append(
+            "ALTER TABLE users ADD COLUMN session_token "
+            "VARCHAR(64) NOT NULL DEFAULT ''"
+        )
     if "dart_sets_enabled" not in user_columns:
         statements.append(
             "ALTER TABLE users ADD COLUMN dart_sets_enabled "
@@ -136,6 +220,38 @@ def _ensure_schema() -> None:
             text("UPDATE users SET theme = 'steel' WHERE theme = 'traditional'")
         )
 
+        from .models import new_session_token
+
+        missing_tokens = connection.execute(
+            text("SELECT id FROM users WHERE session_token IS NULL OR session_token = ''")
+        ).fetchall()
+        for row in missing_tokens:
+            connection.execute(
+                text("UPDATE users SET session_token = :token WHERE id = :id"),
+                {"token": new_session_token(), "id": row.id},
+            )
+        connection.execute(
+            text(
+                "CREATE UNIQUE INDEX IF NOT EXISTS ix_users_session_token "
+                "ON users (session_token)"
+            )
+        )
+
+    from .cycles import repair_empty_duplicate_cycles
+
+    removed, ambiguous = repair_empty_duplicate_cycles()
+    if removed:
+        current_app.logger.warning(
+            "Removed %d empty duplicate challenge cycles during schema repair.",
+            removed,
+        )
+    if ambiguous:
+        current_app.logger.warning(
+            "%d duplicate cycle groups contain attempts in multiple cycles and "
+            "were left unchanged for manual review.",
+            ambiguous,
+        )
+
 
 def _ensure_sqlite_directory(app: Flask) -> None:
     uri = app.config["SQLALCHEMY_DATABASE_URI"]
@@ -153,6 +269,16 @@ def ensure_seed_admin(app: Flask) -> None:
 
     if User.query.count() > 0:
         return
+
+    password = app.config["ADMIN_PASSWORD"]
+    if not app.config["TESTING"] and (
+        len(password) < 8
+        or password in {"", "changeme", "changeme-please", "password"}
+    ):
+        raise RuntimeError(
+            "ADMIN_PASSWORD must be explicitly set to a strong, non-placeholder "
+            "value before the first run."
+        )
 
     admin = User(
         email=app.config["ADMIN_EMAIL"].strip().lower(),
@@ -177,6 +303,34 @@ def ensure_seed_admin(app: Flask) -> None:
             "ADMIN_PASSWORD is a placeholder value. Set a strong ADMIN_PASSWORD "
             "before the first run, or change the password immediately."
         )
+
+
+def _register_auth_guard(app: Flask) -> None:
+    """Require temporary credentials to be rotated before using the app.
+
+    Flask/Werkzeug itself enforces the optional ``TRUSTED_HOSTS`` config before
+    routing, so no duplicate host check is needed here.
+    """
+
+    @app.before_request
+    def require_password_rotation():
+        if not current_user.is_authenticated or not current_user.must_change_password:
+            return None
+        allowed = {
+            "auth.change_password",
+            "auth.logout",
+            "static",
+            "main.healthz",
+            "main.manifest",
+            "main.service_worker",
+            "main.favicon",
+            "main.robots",
+        }
+        if request.endpoint in allowed or request.endpoint is None:
+            return None
+        if request.path.startswith("/api/"):
+            return jsonify(ok=False, error="Change your temporary password first."), 403
+        return redirect(url_for("auth.change_password"))
 
 
 def _register_context(app: Flask) -> None:
@@ -249,8 +403,14 @@ def _register_cli(app: Flask) -> None:
     @app.cli.command("init-db")
     def init_db():
         """Create database tables."""
-        db.create_all()
+        run_schema_migrations()
         click.echo("Database ready.")
+
+    @app.cli.command("migrate")
+    def migrate():
+        """Apply the additive schema upgrade and conservative cycle repair."""
+        run_schema_migrations()
+        click.echo("Database migration complete.")
 
     @app.cli.command("create-admin")
     @click.argument("email")
@@ -320,6 +480,17 @@ def _register_errors(app: Flask) -> None:
             "Content-Security-Policy",
             "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; "
             "script-src 'self'; font-src 'self'; connect-src 'self'; "
-            "manifest-src 'self'; worker-src 'self'; base-uri 'self'; form-action 'self'",
+            "manifest-src 'self'; worker-src 'self'; base-uri 'self'; form-action 'self'; "
+            "frame-ancestors 'self'",
         )
+        if app.config["SESSION_COOKIE_SECURE"]:
+            response.headers.setdefault(
+                "Strict-Transport-Security", "max-age=31536000"
+            )
+        sensitive = (
+            current_user.is_authenticated
+            or request.path.startswith(("/login", "/invite/", "/account", "/admin"))
+        )
+        if sensitive:
+            response.headers["Cache-Control"] = "no-store"
         return response

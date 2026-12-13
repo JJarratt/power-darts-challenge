@@ -102,4 +102,20 @@
     <div class="empty">No attempts match this filter.</div>
   {% endif %}
 </section>
+{% if total %}
+  <p class="muted" style="font-size: 0.82rem;">
+    Showing {{ showing_start }}–{{ showing_end }} of {{ total }} attempts.
+  </p>
+{% endif %}
+{% if total_pages > 1 %}
+  <nav class="page-nav" aria-label="History pages">
+    {% if page > 1 %}
+      <a class="btn btn-ghost btn-sm" href="{{ history_page_url(page - 1) }}">← Previous</a>
+    {% else %}<span></span>{% endif %}
+    <span class="muted mono">Page {{ page }} of {{ total_pages }}</span>
+    {% if page < total_pages %}
+      <a class="btn btn-ghost btn-sm" href="{{ history_page_url(page + 1) }}">Next →</a>
+    {% else %}<span></span>{% endif %}
+  </nav>
+{% endif %}
 {% endblock %}

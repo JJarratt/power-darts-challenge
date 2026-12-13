@@ -27,7 +27,8 @@
     <div class="btn-row" style="margin-top: 0.7rem;">
       <span class="chip chip-soft">{{ GAMES|length }} routines</span>
       <span class="chip chip-soft">24 weeks</span>
-      <span class="chip chip-neon">{{ TOTAL_MAX_POINTS|num }} max per cycle</span>
+      <span class="chip chip-soft">{{ TOTAL_MAX_POINTS|num }} max per 12-week phase</span>
+      <span class="chip chip-neon">{{ PROGRAM_MAX_POINTS|num }} max per 24-week cycle</span>
     </div>
   </section>
 
@@ -47,7 +48,7 @@
 <section class="section">
   <div class="section-head">
     <h2>Rules &amp; scoring</h2>
-    <span class="muted mono">maximum {{ TOTAL_MAX_POINTS|num }}</span>
+    <span class="muted mono">twelve-routine phase maximum {{ TOTAL_MAX_POINTS|num }}</span>
   </div>
   <ol class="rules-list">
     {% for game in GAMES %}

@@ -9,15 +9,22 @@ from app.config import Config
 
 
 @pytest.fixture(autouse=True)
-def _reset_login_throttle():
-    """The login throttle is process-wide; keep tests independent."""
-    from app import auth
+def _reset_login_throttle(request):
+    """Keep the database-backed login throttle independent between tests."""
+    if "app" not in request.fixturenames:
+        yield
+        return
+    from app.extensions import db
+    from app.models import LoginAttempt
 
-    with auth._ATTEMPT_LOCK:
-        auth._ATTEMPTS.clear()
+    application = request.getfixturevalue("app")
+    with application.app_context():
+        LoginAttempt.query.delete()
+        db.session.commit()
     yield
-    with auth._ATTEMPT_LOCK:
-        auth._ATTEMPTS.clear()
+    with application.app_context():
+        LoginAttempt.query.delete()
+        db.session.commit()
 
 
 class TestConfig(Config):
@@ -35,6 +42,15 @@ def app(tmp_path):
         SQLALCHEMY_DATABASE_URI = f"sqlite:///{tmp_path / 'test.db'}"
 
     application = create_app(Config_)
+    # Most tests exercise the normal post-onboarding state. Focused tests set
+    # this flag themselves to verify temporary-password enforcement.
+    with application.app_context():
+        from app.extensions import db
+        from app.models import User
+
+        admin = User.query.filter_by(email="admin@test.local").one()
+        admin.must_change_password = False
+        db.session.commit()
     yield application
 
 

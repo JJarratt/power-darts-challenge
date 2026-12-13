@@ -70,7 +70,7 @@
               </div>
             </div>
 
-            <form method="post" action="{{ url_for('admin.delete_invite', invite_id=invite.id) }}" onsubmit="return confirm('Delete this invite link?');" style="margin-left: auto;">
+            <form method="post" action="{{ url_for('admin.delete_invite', invite_id=invite.id) }}" data-confirm="Delete this invite link?" style="margin-left: auto;">
               <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
               <button class="btn btn-danger btn-xs" type="submit">Delete</button>
             </form>

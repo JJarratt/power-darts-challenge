@@ -614,8 +614,8 @@ CRICKET_COUNT_UP = _cricket_count_up_definition()
 def _bullseye_count_up_definition() -> Game:
     # Darts score face value: 0 miss, 25 outer bull, 50 bullseye. The attempt
     # keeps going while a round contains at least one scoring dart and ends on
-    # the first round where all three miss. ``visits`` is only a safety cap for
-    # a malformed request; it is not a limit the player sees.
+    # the first round where all three miss. ``visits`` only sizes the initial
+    # config payload; the client and scorer both grow beyond it.
     return Game(
         slug="bullseye-count-up",
         name="Bullseye Count Up",
@@ -751,6 +751,8 @@ def normalize_visit(game: Game, raw: object, index: int = 0) -> int | list[int]:
 
 def _normalize_variant(game: Game, variant: str | None) -> str:
     if not game.variants:
+        if variant and variant.strip():
+            raise ValueError(f"{game.name} does not have variants")
         return ""
     key = (variant or game.default_variant or "").strip()
     valid = {v.key for v in game.variants}
@@ -767,7 +769,7 @@ def score_attempt(
     require_complete: bool = True,
 ) -> AttemptScore:
     """Score whole attempt from raw visit inputs."""
-    if len(visits) > game.visits:
+    if not game.open_ended and len(visits) > game.visits:
         raise ValueError(f"an attempt has at most {game.visits} visits")
     normalized: list[int | list[int]] = [
         normalize_visit(game, v, index) for index, v in enumerate(visits)
@@ -923,13 +925,18 @@ def validate_attempt(
     return normalized, score
 
 
-def score_visit(game: Game, raw: object) -> tuple[int, int]:
-    """Return (points, secondary) for a single visit.
-
-    Used by tests and simple previews. Bob's 27 uses per-target points, so
-    index 0 is assumed.
-    """
-    value = normalize_visit(game, raw)
+def score_visit(game: Game, raw: object, index: int = 0) -> tuple[int, int]:
+    """Return (points, secondary) for one visit using the game's own rules."""
+    value = normalize_visit(game, raw, index)
+    if game.scoring == "cricket":
+        darts = value  # type: ignore[assignment]
+        return (
+            sum(game.points_for_visit(index, dart) for dart in darts),
+            sum(1 for dart in darts if dart > 0),
+        )
+    if game.scoring == "bullseye":
+        darts = value  # type: ignore[assignment]
+        return sum(darts), sum(1 for dart in darts if dart == 50)
     if game.is_darts:
         darts = value  # type: ignore[assignment]
         points = sum(darts)
@@ -937,7 +944,7 @@ def score_visit(game: Game, raw: object) -> tuple[int, int]:
             points += game.bonus_points
         secondary = sum(1 for d in darts if d == game.bonus_dart_value)
         return points, secondary
-    return game.points_for_visit(0, int(value)), game.secondary_for_visit(0, int(value))  # type: ignore[arg-type]
+    return game.points_for_visit(index, int(value)), game.secondary_for_visit(index, int(value))  # type: ignore[arg-type]
 
 
 def score_visits(
@@ -948,8 +955,10 @@ def score_visits(
     return result.points, result.secondary
 
 
-def max_score_for(game: Game) -> tuple[int, int]:
-    """Theoretical maximum points/secondary for one attempt."""
+def max_score_for(game: Game) -> tuple[int | None, int | None]:
+    """Theoretical maximum points/secondary, or ``(None, None)`` if unbounded."""
+    if game.open_ended:
+        return None, None
     if game.scoring == "cricket":
         best_per_visit = sum(
             max(mapping.values()) for mapping in game.points_by_visit

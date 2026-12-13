@@ -48,7 +48,7 @@
 
           {% for dot in chart.dots %}
             <circle class="chart-dot" cx="{{ dot.x }}" cy="{{ dot.y }}" r="3.4">
-              <title>{{ dot.label }} — {{ dot.points }} pts</title>
+              <title>{{ dot.label }} — {{ dot.points }} {{ game.score_unit }}</title>
             </circle>
           {% endfor %}
         </svg>
@@ -90,7 +90,7 @@
       {% if dart_tracking %}
         <div class="field">
           <label class="sr-only" for="progress-dart-set">Dart set</label>
-          <select id="progress-dart-set" name="dart_set" onchange="this.form.submit()">
+          <select id="progress-dart-set" name="dart_set" data-auto-submit>
             <option value="">All sets</option>
             {% for name in dart_options %}
               <option value="{{ name }}" {{ 'selected' if selected_dart_set == name }}>{{ name }}</option>
@@ -100,7 +100,7 @@
         </div>
       {% endif %}
       <label class="sr-only" for="progress-cycle">Cycle</label>
-      <select id="progress-cycle" name="cycle" onchange="this.form.submit()">
+      <select id="progress-cycle" name="cycle" data-auto-submit>
         {% for option in cycle_options %}
           <option value="{{ option.cycle.id }}" {{ 'selected' if option.cycle.id == cycle.id }}>
             Cycle {{ option.cycle.number }}

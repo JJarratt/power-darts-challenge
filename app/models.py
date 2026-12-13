@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import secrets
 from datetime import date, datetime, timedelta, timezone
 
 from flask_login import UserMixin
@@ -21,10 +22,19 @@ def utcnow() -> datetime:
     return datetime.now(timezone.utc).replace(tzinfo=None)
 
 
+def new_session_token() -> str:
+    """Random authentication identity, independent of the reusable row ID."""
+    return secrets.token_urlsafe(32)
+
+
 class User(UserMixin, db.Model):
     __tablename__ = "users"
 
     id = db.Column(db.Integer, primary_key=True)
+    session_token = db.Column(
+        db.String(64), unique=True, index=True, nullable=False,
+        default=new_session_token,
+    )
     email = db.Column(db.String(255), unique=True, nullable=False, index=True)
     username = db.Column(db.String(80), unique=True, nullable=False)
     password_hash = db.Column(db.String(255), nullable=False)
@@ -53,9 +63,22 @@ class User(UserMixin, db.Model):
         cascade="all, delete-orphan",
     )
 
-    # -- password helpers -------------------------------------------------
+    # -- authentication helpers ------------------------------------------
+    def get_id(self) -> str:
+        """Return a non-reusable identity for Flask-Login cookies.
+
+        Using the integer primary key here let a deleted user's session become
+        valid again when SQLite reused that ID. Rotating this token also gives
+        password changes and administrative resets a reliable revocation hook.
+        """
+        return self.session_token
+
+    def rotate_session_token(self) -> None:
+        self.session_token = new_session_token()
+
     def set_password(self, password: str) -> None:
         self.password_hash = generate_password_hash(password)
+        self.rotate_session_token()
 
     def check_password(self, password: str) -> bool:
         return check_password_hash(self.password_hash, password)
@@ -252,6 +275,21 @@ class PlaySession(db.Model):
 
     def __repr__(self) -> str:  # pragma: no cover
         return f"<PlaySession u{self.user_id} {self.mode} {self.game_slug} {self.points}pts>"
+
+
+class LoginAttempt(db.Model):
+    """A failed login used by the shared, multi-worker throttle."""
+
+    __tablename__ = "login_attempts"
+
+    id = db.Column(db.Integer, primary_key=True)
+    key = db.Column(db.String(320), nullable=False)
+    attempted_at = db.Column(db.Float, nullable=False)
+
+    __table_args__ = (
+        Index("ix_login_attempts_key_time", "key", "attempted_at"),
+        Index("ix_login_attempts_time", "attempted_at"),
+    )
 
 
 class Invite(db.Model):

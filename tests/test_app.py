@@ -537,6 +537,10 @@ def test_api_isolated_between_users(app, admin_client):
             "is_admin": "",
         },
     )
+    with app.app_context():
+        player = User.query.filter_by(email="player@test.local").one()
+        player.must_change_password = False
+        db.session.commit()
     admin_client.post("/logout")
 
     login = admin_client.post(
