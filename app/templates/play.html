@@ -59,7 +59,7 @@
     <div class="target-box">
       <span class="target-label" id="visit-step">{{ game.visit_noun }} 1 of {{ game.visits }}</span>
       <div class="target" id="target" data-text="{{ game.target_for_visit(0) }}">{{ game.target_for_visit(0) }}</div>
-      <span class="chip chip-soft" id="target-meta">{{ game.max_points }} {{ 'marks' if game.score_unit == 'marks' else 'pts' }} available</span>
+      <span class="chip chip-soft" id="target-meta">{% if game.max_points %}{{ game.max_points }} {{ 'marks' if game.score_unit == 'marks' else 'pts' }} available{% else %}Keep hitting to continue{% endif %}</span>
     </div>
 
     <div id="input-area" aria-live="polite"></div>
@@ -90,7 +90,7 @@
       </div>
       <div class="btn-row" style="margin-top: 0.6rem;">
         <span class="chip chip-green" id="live-secondary">0 {{ game.secondary_label|lower }}</span>
-        <span class="chip chip-soft"><span id="visit-count">0/{{ game.visits }}</span> {{ game.visit_noun|lower }}{{ '' if game.visits == 1 else 's' }}</span>
+        <span class="chip chip-soft"><span id="visit-count">0</span> {% if game.open_ended %}{{ game.visit_noun|lower }}s{% else %}/{{ game.visits }} {{ game.visit_noun|lower }}{{ '' if game.visits == 1 else 's' }}{% endif %}</span>
       </div>
       <div style="margin-top: 0.9rem;">
         {% if dart_sets_enabled %}

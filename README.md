@@ -68,6 +68,11 @@ can finish in the red.
 the bull. Singles, doubles and trebles score 1, 2 and 3 marks, with 1 for the
 outer bull and 2 for the inner; a perfect game is 60 marks.
 
+**Bullseye Count Up** is three darts at the bull, round after round. The outer
+bull scores 25 and the inner 50, and any scoring dart keeps you going; the first
+round where all three miss ends the attempt. There's no upper limit, so the only
+way to finish is to bust.
+
 ![Cricket Count Up in MVGreen](docs/images/cricket-mvgreen.png)
 
 Scores are always recomputed on the server from the raw darts, so the live pad

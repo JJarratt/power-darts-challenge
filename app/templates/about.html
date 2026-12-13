@@ -81,8 +81,8 @@
           <p>{{ game.rules }}</p>
           <p class="muted" style="margin-top: 0.35rem;">Extra practice only — bonus attempts never count towards the Program score.</p>
           <p style="margin-top: 0.35rem;">
-            <span class="chip chip-soft">{{ game.max_points }} {{ 'marks' if game.score_unit == 'marks' else 'pts' }}</span>
-            <span class="chip chip-soft">{{ game.max_secondary }} {{ game.secondary_label|lower }}</span>
+            {% if game.max_points %}<span class="chip chip-soft">{{ game.max_points }} {{ 'marks' if game.score_unit == 'marks' else 'pts' }}</span>{% endif %}
+            {% if game.max_secondary %}<span class="chip chip-soft">{{ game.max_secondary }} {{ game.secondary_label|lower }}</span>{% endif %}
             {% for variant in game.variants %}<span class="chip chip-cyan">{{ variant.label }}</span>{% endfor %}
           </p>
         </div>

@@ -80,12 +80,16 @@ class Game:
     # Optional score-pad layout: "" is the default pad, "cricket" draws a
     # single D / number / T row for the current target.
     pad: str = ""
+    # Open-ended games keep playing until a busting round, so the score pad
+    # appends rounds instead of filling a fixed total. ``visits`` is then only
+    # the safety cap, not a rule the player sees.
+    open_ended: bool = False
     # Some routines finish early within a visit (for example "Out in 2").
     # Values not listed here count as a full visit.
     darts_by_value: Mapping[int, int] = field(default_factory=dict)
 
     # -- scoring ----------------------------------------------------------
-    scoring: str = "standard"  # "standard" | "bobs27" | "cricket"
+    scoring: str = "standard"  # "standard" | "bobs27" | "cricket" | "bullseye"
     start_points: int = 0
     points_by_visit: tuple[Mapping[int, int], ...] = ()
     secondary_by_visit: tuple[Mapping[int, int], ...] = ()
@@ -193,6 +197,7 @@ class Game:
             "visits": self.visits,
             "dartsPerVisit": self.darts_per_visit,
             "pad": self.pad,
+            "openEnded": self.open_ended,
             "visitNoun": self.visit_noun,
             "targets": [self.target_for_visit(i) for i in range(self.visits)],
             "startPoints": self.start_points,
@@ -605,7 +610,46 @@ def _cricket_count_up_definition() -> Game:
 
 CRICKET_COUNT_UP = _cricket_count_up_definition()
 
-BONUS_GAMES: tuple[Game, ...] = (BOBS_27, CRICKET_COUNT_UP)
+
+def _bullseye_count_up_definition() -> Game:
+    # Darts score face value: 0 miss, 25 outer bull, 50 bullseye. The attempt
+    # keeps going while a round contains at least one scoring dart and ends on
+    # the first round where all three miss. ``visits`` is only a safety cap for
+    # a malformed request; it is not a limit the player sees.
+    return Game(
+        slug="bullseye-count-up",
+        name="Bullseye Count Up",
+        order=103,
+        max_points=None,
+        secondary_label="Bulls",
+        max_secondary=0,
+        entry="darts",
+        kind="bonus",
+        category="Bull",
+        tagline="Three darts at the bull, keep going while you hit.",
+        rules=(
+            "Throw three darts at the bullseye each round. The outer bull scores "
+            "25 and the inner bull scores 50. As long as at least one dart in a "
+            "round scores, the game continues with another round; a round where "
+            "all three darts miss ends the attempt. Your score is the total of "
+            "every dart, and the game has no upper limit."
+        ),
+        dart_options=(
+            {"value": 0, "label": "Miss", "short": "Miss"},
+            {"value": 25, "label": "25", "short": "25"},
+            {"value": 50, "label": "Bull", "short": "50"},
+        ),
+        visit_label="Bull",
+        visit_noun="Round",
+        visits=200,
+        scoring="bullseye",
+        open_ended=True,
+    )
+
+
+BULLSEYE_COUNT_UP = _bullseye_count_up_definition()
+
+BONUS_GAMES: tuple[Game, ...] = (BOBS_27, CRICKET_COUNT_UP, BULLSEYE_COUNT_UP)
 ALL_GAMES: tuple[Game, ...] = GAMES + BONUS_GAMES
 GAME_BY_SLUG: dict[str, Game] = {g.slug: g for g in ALL_GAMES}
 
@@ -734,6 +778,8 @@ def score_attempt(
         return _score_bobs27(game, normalized, variant_key, require_complete)
     if game.scoring == "cricket":
         return _score_cricket(game, normalized, require_complete)
+    if game.scoring == "bullseye":
+        return _score_bullseye(game, normalized, require_complete)
 
     points = 0
     secondary = 0
@@ -831,6 +877,38 @@ def _score_bobs27(
         metrics={},
         complete=complete,
         ended_reason=ended,
+    )
+
+
+def _score_bullseye(
+    game: Game,
+    visits: Sequence[object],
+    require_complete: bool,
+) -> AttemptScore:
+    """Open-ended bull practice: play on until a round misses every dart."""
+    points = 0
+    secondary = 0
+    bust_index: int | None = None
+    for index, raw in enumerate(visits):
+        darts = raw  # type: ignore[assignment]
+        points += sum(darts)
+        secondary += sum(1 for dart in darts if dart == 50)
+        if not any(dart > 0 for dart in darts):
+            bust_index = index
+            break
+
+    if bust_index is not None and bust_index != len(visits) - 1:
+        raise ValueError("this game ended before the extra rounds")
+    complete = bust_index is not None and bust_index == len(visits) - 1
+    if require_complete and not complete:
+        raise ValueError("the attempt ends when a round misses every dart")
+
+    return AttemptScore(
+        points=points,
+        secondary=secondary,
+        metrics={},
+        complete=complete,
+        ended_reason="bust" if complete else "partial",
     )
 
 
