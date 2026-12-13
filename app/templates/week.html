@@ -37,7 +37,7 @@
   <div class="grid-2" style="align-items: center;">
     <div>
       <p class="eyebrow">Best this cycle</p>
-      <div class="score">{{ summary.best_points }}<span class="score-max"> / {{ game.max_points }}</span></div>
+      <div class="score" data-text="{{ summary.best_points }}">{{ summary.best_points }}<span class="score-max"> / {{ game.max_points }}</span></div>
       <div class="btn-row" style="margin-top: 0.7rem;">
         {{ pb_chip(game_stats.best_points, 'Game PB') }}
         <span class="chip chip-green">{{ summary.best_secondary }} {{ game.secondary_label|lower }}</span>

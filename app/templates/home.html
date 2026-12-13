@@ -34,7 +34,7 @@
 <section class="panel panel-glow hero">
   <div>
     <p class="eyebrow">Week {{ active.week }} of {{ WEEKS }} · Phase {{ active.phase }}</p>
-    <p class="hero-week">{{ '%02d'|format(active.week) }}<small>/{{ WEEKS }}</small></p>
+    <p class="hero-week" data-text="{{ '%02d'|format(active.week) }}">{{ '%02d'|format(active.week) }}<small>/{{ WEEKS }}</small></p>
     <h2 class="hero-title">{{ active.game.name }}</h2>
     <p class="hero-tagline">{{ active.game.tagline }}</p>
     <div class="btn-row hero-actions">
@@ -48,7 +48,7 @@
   <div class="hero-side">
     <div>
       <span class="live-score-label">Week best</span>
-      <div class="score">{{ active.best_points }}<span class="score-max"> / {{ active.game.max_points }}</span></div>
+      <div class="score" data-text="{{ active.best_points }}">{{ active.best_points }}<span class="score-max"> / {{ active.game.max_points }}</span></div>
     </div>
     <div class="btn-row">
       {{ pb_chip(game_stats.best_points, 'Game PB') }}
