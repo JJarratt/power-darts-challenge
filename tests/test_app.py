@@ -104,7 +104,7 @@ def test_manifest_uses_theme_colors(client, admin_client):
 def test_mvgreen_theme_applies_everywhere(app, admin_client):
     from app.themes import THEMES, resolve_theme
 
-    assert [theme.slug for theme in THEMES] == ["dracula", "mvgreen"]
+    assert [theme.slug for theme in THEMES] == ["dracula", "mvgreen", "traditional"]
     assert resolve_theme("mvgreen").label == "MVGreen"
     assert resolve_theme("bogus").slug == "dracula"
     assert resolve_theme(None).slug == "dracula"
@@ -129,6 +129,40 @@ def test_mvgreen_theme_applies_everywhere(app, admin_client):
     assert b"MVGreen" in account.data
     assert b'value="mvgreen"' in account.data
     assert b'value="dracula"' in account.data
+
+
+def test_traditional_light_theme(app, admin_client):
+    from app.themes import resolve_theme
+
+    theme = resolve_theme("traditional")
+    assert theme.label == "Traditional"
+    assert theme.color_scheme == "light"
+    assert theme.background_color == "#EDE3D0"
+
+    saved = admin_client.post(
+        "/account/theme", data={"theme": "traditional"}, follow_redirects=True
+    )
+    assert b"Theme saved." in saved.data
+    with app.app_context():
+        assert User.query.filter_by(email="admin@test.local").one().theme == "traditional"
+
+    page = admin_client.get("/play/1")
+    assert b'data-theme="traditional"' in page.data
+    assert b'<meta name="theme-color" content="#EDE3D0">' in page.data
+    assert b'<meta name="color-scheme" content="light">' in page.data
+
+    manifest = admin_client.get("/manifest.webmanifest").get_json()
+    assert manifest["theme_color"] == "#EDE3D0"
+    assert manifest["background_color"] == "#EDE3D0"
+
+    # Dark themes keep the dark colour scheme declaration.
+    admin_client.post("/account/theme", data={"theme": "dracula"})
+    dark = admin_client.get("/play/1")
+    assert b'<meta name="color-scheme" content="dark">' in dark.data
+
+    account = admin_client.get("/account/password")
+    assert b"Traditional" in account.data
+    assert b'value="traditional"' in account.data
 
 
 def test_save_session_scores_server_side(app, admin_client):
