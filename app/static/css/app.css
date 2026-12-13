@@ -1351,6 +1351,63 @@ table.table {
   box-shadow: 0 0 18px rgba(255, 85, 85, 0.25);
 }
 
+/* Cricket Count Up: one D / target / T row per round. */
+.cricket-pad {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.55rem;
+  margin-top: 0.8rem;
+}
+.cricket-key {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.2rem;
+  min-height: 84px;
+  padding: 0.55rem 0.35rem;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: rgba(33, 34, 44, 0.7);
+  color: var(--text);
+  cursor: pointer;
+  font-family: var(--font-display);
+  transition: border-color 0.12s ease, background 0.12s ease, box-shadow 0.12s ease,
+    transform 0.12s ease;
+}
+.cricket-key .ck-label {
+  font-size: 1.55rem;
+  line-height: 1;
+  letter-spacing: 0.04em;
+}
+.cricket-key.is-middle .ck-label {
+  font-size: 2.1rem;
+  color: var(--cyan);
+}
+.cricket-key .ck-points {
+  font-family: var(--font-mono);
+  font-size: 0.6rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.cricket-key:hover:not([disabled]) {
+  border-color: var(--purple);
+  transform: translateY(-1px);
+}
+.cricket-key.is-middle:hover:not([disabled]) {
+  box-shadow: var(--glow-cyan);
+}
+.cricket-key[disabled] {
+  opacity: 0.45;
+  cursor: not-allowed;
+  transform: none;
+  box-shadow: none;
+}
+.cricket-key.is-blank {
+  visibility: hidden;
+}
+
 .pad-actions {
   display: flex;
   flex-direction: column;
