@@ -19,7 +19,7 @@
     <p class="eyebrow" style="margin-bottom: 0.15rem;">{{ gate.week_start|datefmt }} – {{ gate.week_end|datefmt }}</p>
     {% if gate.unlocked %}
       <strong>Today's gate is open.</strong>
-      <span class="muted">All challenge weeks can be played today.</span>
+      <span class="muted">All challenge games in the current phase can be played today.</span>
     {% else %}
       <strong>Play Week {{ gate.week }} first.</strong>
       <span class="muted">Saving a completed attempt at {{ gate.game.name }} today unlocks every challenge game.</span>
