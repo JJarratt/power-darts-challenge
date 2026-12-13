@@ -22,7 +22,7 @@
       <li>Weeks run Monday to Sunday.</li>
       <li>Play a week as often as you like — your best attempt is the one that counts.</li>
       <li>Each day, save the current week's game first. That unlocks every challenge week for the rest of the day.</li>
-      <li>The Bonus Games tab is always open and never satisfies the daily gate.</li>
+      <li>The Bonus Games tab is always open.</li>
     </ul>
     <div class="btn-row" style="margin-top: 0.7rem;">
       <span class="chip chip-soft">{{ GAMES|length }} routines</span>
@@ -34,9 +34,6 @@
 
   <section class="panel">
     <h2 style="font-size: 1rem;">The challenge routines</h2>
-    <p class="muted" style="font-size: 0.86rem;">
-      Each visit is recorded and the total is recomputed on the server.
-    </p>
     <div class="btn-row">
       {% for game in GAMES %}
         <span class="chip chip-soft">{{ game.order }}. {{ game.name }} · {{ game.max_points }}</span>
