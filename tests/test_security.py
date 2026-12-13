@@ -266,6 +266,38 @@ def test_csrf_is_enforced_when_enabled(tmp_path):
     assert accepted.status_code == 200, accepted.get_data(as_text=True)
 
 
+def test_healthz_reports_database_failure(client, monkeypatch):
+    from types import SimpleNamespace
+
+    from sqlalchemy.exc import OperationalError
+
+    class BrokenSession:
+        def execute(self, *_args, **_kwargs):
+            raise OperationalError("SELECT 1", {}, Exception("db down"))
+
+    monkeypatch.setattr(
+        "app.routes.db", SimpleNamespace(session=BrokenSession())
+    )
+    response = client.get("/healthz")
+    assert response.status_code == 503
+    assert response.get_json() == {"status": "error"}
+
+
+def test_max_content_length_parsing(monkeypatch):
+    from app.config import _as_positive_int
+
+    monkeypatch.delenv("MAX_CONTENT_LENGTH", raising=False)
+    assert _as_positive_int("MAX_CONTENT_LENGTH", 1234) == 1234
+
+    monkeypatch.setenv("MAX_CONTENT_LENGTH", "2048")
+    assert _as_positive_int("MAX_CONTENT_LENGTH", 1234) == 2048
+
+    for bad in ("ten", "0", "-5", "1.5"):
+        monkeypatch.setenv("MAX_CONTENT_LENGTH", bad)
+        with pytest.raises(RuntimeError, match="MAX_CONTENT_LENGTH"):
+            _as_positive_int("MAX_CONTENT_LENGTH", 1234)
+
+
 def test_web_startup_verifies_schema_without_migrating(tmp_path, monkeypatch):
     database = tmp_path / "unmigrated.db"
     class UnmigratedConfig(Config):

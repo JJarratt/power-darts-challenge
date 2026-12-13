@@ -13,6 +13,22 @@ def _as_bool(value: str | None, default: bool = False) -> bool:
     return value.strip().lower() in {"1", "true", "yes", "on"}
 
 
+def _as_positive_int(name: str, default: int) -> int:
+    """Parse a positive integer env var, failing with a clear message."""
+    raw = os.environ.get(name)
+    if raw is None or not raw.strip():
+        return default
+    try:
+        value = int(raw)
+        if value <= 0:
+            raise ValueError
+    except ValueError:
+        raise RuntimeError(
+            f"{name} must be a positive whole number (got {raw!r})."
+        ) from None
+    return value
+
+
 class Config:
     # A stable secret is required for sessions. Generate with:
     #   python -c "import secrets; print(secrets.token_urlsafe(48))"
@@ -42,7 +58,7 @@ class Config:
     # Trust forwarded client/IP/host headers only when the backend is private
     # and exactly one trusted reverse proxy sets them.
     TRUST_PROXY_HEADERS = _as_bool(os.environ.get("TRUST_PROXY_HEADERS"), False)
-    MAX_CONTENT_LENGTH = int(os.environ.get("MAX_CONTENT_LENGTH", "1000000"))
+    MAX_CONTENT_LENGTH = _as_positive_int("MAX_CONTENT_LENGTH", 1_000_000)
     TRUSTED_HOSTS = [
         host.strip()
         for host in os.environ.get("TRUSTED_HOSTS", "").split(",")
