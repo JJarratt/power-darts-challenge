@@ -289,6 +289,21 @@ to **Save attempt**, and History and Progress gain a set filter (including
 **No set** for older attempts). Attempts keep their own copy of the set name, so
 renaming or deleting a set never rewrites history.
 
+### Themes
+
+Each account has its own theme, chosen in **Account settings → Appearance**
+and applied on every device that user signs in on (the sign-in page itself
+always uses Dracula). **Dracula** (the default) is the classic dark violet
+palette; **MVGreen** is a darker charcoal theme built around MVG greens
+(`#00E640` / `#00B83F`) and acid lime (`#B7F500`). The browser chrome colour,
+PWA manifest colours and the whole interface follow the selected theme;
+anonymous pages and the offline page use Dracula unless you are signed in.
+
+Themes are token blocks: `app/themes.py` registers each theme, and
+`app/static/css/app.css` defines its colours as RGB-channel tokens under
+`[data-theme="<slug>"]`. Adding a theme means one registry entry and one
+token block — no template changes.
+
 ---
 
 ## Data and backups
