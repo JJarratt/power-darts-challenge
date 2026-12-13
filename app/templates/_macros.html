@@ -51,8 +51,6 @@
 {% macro session_mode(session) -%}
   {% if session.mode == 'challenge' %}
     <span class="chip chip-soft">C{{ session.cycle.number if session.cycle else '?' }} · W{{ session.week_index }}</span>
-  {% elif session.mode == 'casual' %}
-    <span class="chip chip-pink">Casual</span>
   {% else %}
     <span class="chip chip-cyan">Bonus</span>
   {% endif %}

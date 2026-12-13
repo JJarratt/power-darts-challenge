@@ -25,17 +25,9 @@ def _best(sessions: list[PlaySession], game: Game) -> PlaySession | None:
 
 
 def load_sessions(user_id: int) -> list[PlaySession]:
-    """Sessions that count towards stats.
-
-    Casual challenge play has been retired. Older databases may still contain
-    ``casual`` rows; keeping them out here means they never influence PBs,
-    streaks or totals, while History can still list them under all modes.
-    """
+    """Every attempt that counts towards stats, in chronological order."""
     return (
-        PlaySession.query.filter(
-            PlaySession.user_id == user_id,
-            PlaySession.mode.in_(("challenge", "bonus")),
-        )
+        PlaySession.query.filter(PlaySession.user_id == user_id)
         .order_by(PlaySession.played_at.asc(), PlaySession.id.asc())
         .all()
     )

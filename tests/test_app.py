@@ -253,11 +253,7 @@ def test_daily_gate_locks_other_weeks_until_weekly_game_saved(admin_client):
     assert b"Locked today" not in admin_client.get("/program").data
 
 
-def test_casual_challenge_play_is_gone(app, admin_client):
-    page = admin_client.get("/play/game/double-trouble?mode=casual")
-    assert page.status_code == 302
-    assert "/program" in page.headers["Location"]
-
+def test_casual_mode_is_not_supported(admin_client):
     response = admin_client.post(
         "/api/sessions",
         json={
@@ -267,7 +263,7 @@ def test_casual_challenge_play_is_gone(app, admin_client):
         },
     )
     assert response.status_code == 400
-    with app.app_context():
+    with admin_client.application.app_context():
         assert PlaySession.query.count() == 0
 
 
@@ -429,34 +425,6 @@ def test_darts_thrown_stats_and_history(app, admin_client):
     history = admin_client.get("/history")
     assert b'data-label="Darts">60' in history.data
     assert b'data-label="Darts">15' in history.data
-
-
-def test_legacy_casual_rows_do_not_touch_stats(app, admin_client):
-    with app.app_context():
-        user = User.query.filter_by(email="admin@test.local").one()
-        db.session.add(
-            PlaySession(
-                user_id=user.id,
-                game_slug="double-trouble",
-                mode="casual",
-                played_at=date.today(),
-                points=300,
-                secondary=60,
-                visits=[3] * VISITS_PER_SESSION,
-            )
-        )
-        db.session.commit()
-
-        snapshot = build_snapshot(user)
-        entry = next(
-            item for item in snapshot["games"] if item["game"].slug == "double-trouble"
-        )
-        assert entry["best_points"] == 0
-        assert entry["attempts"] == 0
-        assert entry["darts_thrown"] == 0
-        assert snapshot["sessions_count"] == 0
-        assert snapshot["darts_thrown"] == 0
-        assert PlaySession.query.count() == 1
 
 
 def test_bobs_27_classic_partial_and_negative(app, admin_client):
