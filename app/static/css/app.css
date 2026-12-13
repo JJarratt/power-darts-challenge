@@ -607,8 +607,11 @@ small {
   font-size: clamp(3.2rem, 11vw, 6.4rem);
   line-height: 0.86;
   letter-spacing: -0.03em;
-  color: var(--display);
-  text-shadow: 0 0 22px rgb(var(--purple-rgb) / 0.35);
+  background: var(--neon);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  text-shadow: 0 0 0 var(--display), 0 0 22px rgb(var(--purple-rgb) / 0.35);
   margin: 0;
 }
 .hero-week small {
@@ -649,8 +652,11 @@ small {
   font-size: clamp(2.8rem, 10vw, 5.4rem);
   line-height: 0.9;
   letter-spacing: -0.02em;
-  color: var(--display);
-  text-shadow: 0 0 20px rgb(var(--pink-rgb) / 0.35);
+  background: var(--neon);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  text-shadow: 0 0 0 var(--display), 0 0 20px rgb(var(--pink-rgb) / 0.35);
 }
 .score-sm {
   font-size: clamp(2rem, 6vw, 3.2rem);
@@ -734,7 +740,11 @@ small {
   font-size: 0.75rem;
 }
 .stat-neon .stat-value {
-  color: var(--display);
+  background: var(--neon);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  text-shadow: 0 0 0 var(--display);
 }
 .stat-green .stat-value {
   color: var(--green);
@@ -1401,8 +1411,11 @@ table.table {
   font-size: clamp(3.5rem, 14vw, 6.5rem);
   letter-spacing: 0.02em;
   line-height: 1;
-  color: var(--display);
-  text-shadow: 0 0 22px rgb(var(--cyan-rgb) / 0.4);
+  background: var(--neon);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  text-shadow: 0 0 0 var(--display), 0 0 22px rgb(var(--cyan-rgb) / 0.4);
 }
 
 .choice-grid {
@@ -1638,8 +1651,11 @@ table.table {
   font-size: clamp(3.4rem, 13vw, 6rem);
   line-height: 0.85;
   letter-spacing: -0.03em;
-  color: var(--display);
-  text-shadow: 0 0 22px rgb(var(--pink-rgb) / 0.4);
+  background: var(--neon);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  text-shadow: 0 0 0 var(--display), 0 0 22px rgb(var(--pink-rgb) / 0.4);
 }
 .live-score small {
   font-size: 0.26em;
