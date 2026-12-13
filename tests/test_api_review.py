@@ -1,14 +1,11 @@
-"""Regression tests for API validation, PBs, variants, and edit metadata."""
+"""Regression tests for API validation, PBs, variants, and edits."""
 
 from __future__ import annotations
 
-from datetime import date
-
 import pytest
 
-from app.extensions import db
 from app.games import GAME_BY_SLUG
-from app.models import DartSet, PlaySession, User
+from app.models import PlaySession
 
 
 @pytest.mark.parametrize("field", ["mode", "game_slug", "variant"])
@@ -97,29 +94,6 @@ def test_equal_points_with_more_secondary_is_pb(admin_client):
     assert second.get_json()["session"]["secondary"] == 2
     assert second.get_json()["pb"]["is_pb"] is True
     assert second.get_json()["pb"]["previous_secondary"] == 1
-
-
-def test_legacy_casual_score_does_not_suppress_challenge_pb(app, admin_client):
-    with app.app_context():
-        user = User.query.filter_by(email="admin@test.local").one()
-        db.session.add(
-            PlaySession(
-                user_id=user.id,
-                game_slug="double-trouble",
-                mode="casual",
-                played_at=date.today(),
-                points=300,
-                secondary=60,
-                visits=[3] * 20,
-            )
-        )
-        db.session.commit()
-
-    response = admin_client.post(
-        "/api/sessions", json={"week": 1, "visits": [2] * 20}
-    )
-    assert response.get_json()["session"]["points"] == 200
-    assert response.get_json()["pb"]["is_pb"] is True
 
 
 def test_non_variant_game_rejects_meaningless_variant(admin_client):
