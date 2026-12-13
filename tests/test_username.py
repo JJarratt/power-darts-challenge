@@ -5,7 +5,7 @@ from __future__ import annotations
 import pytest
 
 from app.extensions import db
-from app.models import User
+from app.models import Invite, User
 
 
 def _admin(app) -> User:
@@ -88,3 +88,65 @@ def test_logged_out_cannot_change_username(client):
     response = client.post("/account/username", data={"username": "newhandle"})
     assert response.status_code == 302
     assert "/login" in response.headers["Location"]
+
+
+def test_unicode_case_variant_is_rejected(app, admin_client):
+    with app.app_context():
+        other = User(email="emile@test.local", username="Émile")
+        other.set_password("emile-password")
+        db.session.add(other)
+        db.session.commit()
+
+    response = admin_client.post(
+        "/account/username", data={"username": "émile"}, follow_redirects=True
+    )
+    assert b"That username is taken." in response.data
+    with app.app_context():
+        assert _admin(app).username == "admin"
+
+
+def test_admin_create_rejects_case_variant(app, admin_client):
+    with app.app_context():
+        owner = User(email="owner@test.local", username="CaseOwner")
+        owner.set_password("owner-password")
+        db.session.add(owner)
+        db.session.commit()
+
+    response = admin_client.post(
+        "/admin/users",
+        data={
+            "email": "new@test.local",
+            "username": "caseowner",
+            "password": "new-password",
+        },
+    )
+    assert b"That username is taken." in response.data
+    with app.app_context():
+        assert User.query.filter_by(username="caseowner").first() is None
+
+
+def test_invite_signup_rejects_case_variant(app, admin_client):
+    with app.app_context():
+        owner = User(email="owner@test.local", username="InviteOwner")
+        owner.set_password("owner-password")
+        db.session.add(owner)
+        db.session.commit()
+
+    admin_client.post("/admin/invites", data={"days": "7"})
+    with app.app_context():
+        token = Invite.query.one().token
+    admin_client.post("/logout")
+
+    response = admin_client.post(
+        f"/invite/{token}",
+        data={
+            "username": "inviteowner",
+            "email": "new@test.local",
+            "password": "new-password",
+            "confirm": "new-password",
+        },
+    )
+    assert b"That username is taken." in response.data
+    with app.app_context():
+        assert User.query.filter_by(username="inviteowner").first() is None
+        assert Invite.query.one().used_at is None

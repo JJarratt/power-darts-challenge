@@ -109,6 +109,20 @@ class User(UserMixin, db.Model):
         return f"<User {self.username!r}>"
 
 
+def username_taken(username: str, *, exclude_id: int | None = None) -> bool:
+    """Case-insensitive username lookup, including non-ASCII variants.
+
+    The database's unique index is case-sensitive and SQLite's lower() only
+    folds ASCII, so uniqueness is enforced here in Python. User counts are
+    small, and this keeps "Émile"/"émile" apart as well as "Bob"/"bob".
+    """
+    target = username.strip().casefold()
+    query = User.query
+    if exclude_id is not None:
+        query = query.filter(User.id != exclude_id)
+    return any(user.username.casefold() == target for user in query.all())
+
+
 class ChallengeCycle(db.Model):
     """One 24-week challenge run for a user."""
 

@@ -12,7 +12,7 @@ from flask_login import current_user, login_required
 from .cycles import ensure_cycle
 from .extensions import db
 from .forms import CreateUserForm, InviteForm
-from .models import Invite, User, utcnow
+from .models import Invite, User, username_taken, utcnow
 
 bp = Blueprint("admin", __name__, url_prefix="/admin")
 
@@ -51,7 +51,7 @@ def users():
         username = form.username.data.strip()
         if User.query.filter_by(email=email).first():
             form.email.errors.append("That email is already registered.")
-        elif User.query.filter_by(username=username).first():
+        elif username_taken(username):
             form.username.errors.append("That username is taken.")
         else:
             user = User(email=email, username=username, is_admin=form.is_admin.data)
