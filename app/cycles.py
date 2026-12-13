@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import date, timedelta
 
 from .extensions import db
-from .games import GAME_BY_SLUG, PROGRAM_SEQUENCE, WEEKS, Game
+from .games import GAME_BY_SLUG, PROGRAM_SEQUENCE, WEEKS, Game, phase_for_week
 from .models import ChallengeCycle, PlaySession, User
 
 
@@ -86,6 +86,32 @@ def ensure_cycle(user: User, today: date | None = None) -> ChallengeCycle:
 
 def current_week(cycle: ChallengeCycle, today: date | None = None) -> int:
     return cycle.week_for(today or date.today())
+
+
+def current_phase(cycle: ChallengeCycle, today: date | None = None) -> int:
+    """The phase (1 or 2) containing today within this cycle."""
+    return phase_for_week(current_week(cycle, today))
+
+
+def week_in_current_phase(
+    cycle: ChallengeCycle, week: int, today: date | None = None
+) -> bool:
+    return phase_for_week(week) == current_phase(cycle, today)
+
+
+def phase_locked_message(
+    cycle: ChallengeCycle, week: int, today: date | None = None
+) -> str | None:
+    """Why a week is phase-locked today, or None when it is in phase."""
+    if week_in_current_phase(cycle, week, today):
+        return None
+    if phase_for_week(week) == 2:
+        starts = cycle.week_start(13)
+        return (
+            f"Phase 2 begins on {starts:%d %b %Y}. "
+            "Until then, only Phase 1 weeks can be played."
+        )
+    return "Phase 1 is complete and locked during Phase 2."
 
 
 def game_for_cycle_week(cycle: ChallengeCycle, week: int) -> Game:
