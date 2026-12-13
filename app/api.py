@@ -215,6 +215,7 @@ def save_session():
     session.ended_reason = score.ended_reason
     session.rules_version = "1"
     session.visits = normalized
+    session.darts_thrown = game.darts_for_visits(normalized)
     if dart_set is not None:
         session.dart_set_id = dart_set.id
         session.dart_set_name = dart_set.name

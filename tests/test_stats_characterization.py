@@ -1,0 +1,234 @@
+"""Characterization tests for the stats snapshot.
+
+These pin the numbers every page displays before the aggregator is
+rewritten on SQL, so the rewrite can be proven equivalent.
+"""
+
+from __future__ import annotations
+
+from datetime import date, timedelta
+
+from app.cycles import monday_of
+from app.extensions import db
+from app.games import PROGRAM_SEQUENCE
+from app.models import ChallengeCycle, PlaySession, User
+from app.stats import build_snapshot, dart_set_breakdown, dart_set_options
+
+
+def _attempt(
+    user,
+    *,
+    cycle_id=None,
+    week=None,
+    slug,
+    mode,
+    points,
+    secondary,
+    visits,
+    played,
+    variant="",
+    dart_set="",
+):
+    db.session.add(
+        PlaySession(
+            user_id=user.id,
+            cycle_id=cycle_id,
+            week_index=week,
+            game_slug=slug,
+            mode=mode,
+            variant=variant,
+            played_at=played,
+            points=points,
+            secondary=secondary,
+            visits=visits,
+            dart_set_name=dart_set,
+        )
+    )
+
+
+def _seed(app) -> User:
+    today = date.today()
+    with app.app_context():
+        user = User(email="stats@test.local", username="stats")
+        user.set_password("stats-password")
+        old_cycle = ChallengeCycle(
+            user=user,
+            number=1,
+            start_date=monday_of(today) - timedelta(weeks=30),
+            end_date=monday_of(today) - timedelta(weeks=7),
+            program_sequence=list(PROGRAM_SEQUENCE),
+        )
+        current = ChallengeCycle(
+            user=user,
+            number=2,
+            start_date=monday_of(today) - timedelta(weeks=1),
+            program_sequence=list(PROGRAM_SEQUENCE),
+        )
+        db.session.add_all([user, old_cycle, current])
+        db.session.flush()
+
+        # Current cycle, week 1 (Double Trouble).
+        _attempt(
+            user, cycle_id=current.id, week=1, slug="double-trouble",
+            mode="challenge", points=300, secondary=60, visits=[3] * 20,
+            played=today, dart_set="Target 22g",
+        )
+        _attempt(
+            user, cycle_id=current.id, week=1, slug="double-trouble",
+            mode="challenge", points=100, secondary=20, visits=[1] * 20,
+            played=today - timedelta(days=3), dart_set="Target 22g",
+        )
+        # Current cycle, week 2 (Sweet 16) with an equal-points tie.
+        _attempt(
+            user, cycle_id=current.id, week=2, slug="sweet-16",
+            mode="challenge", points=200, secondary=40, visits=[2] * 20,
+            played=today, dart_set="Bunting 18g",
+        )
+        _attempt(
+            user, cycle_id=current.id, week=2, slug="sweet-16",
+            mode="challenge", points=200, secondary=50, visits=[2] * 20,
+            played=today,
+        )
+        # Old cycle.
+        _attempt(
+            user, cycle_id=old_cycle.id, week=1, slug="double-trouble",
+            mode="challenge", points=400, secondary=60, visits=[3] * 20,
+            played=today - timedelta(days=30), dart_set="Target 22g",
+        )
+        # Bonus games, including a Cricket tie won on hits.
+        _attempt(
+            user, slug="bobs-27", mode="bonus", variant="classic",
+            points=500, secondary=20, visits=[3] * 21,
+            played=today - timedelta(days=2), dart_set="Bunting 18g",
+        )
+        _attempt(
+            user, slug="bobs-27", mode="bonus", variant="negative",
+            points=100, secondary=10, visits=[1] * 21,
+            played=today - timedelta(days=4),
+        )
+        _attempt(
+            user, slug="cricket-count-up", mode="bonus",
+            points=30, secondary=12, visits=[[1, 1, 1]] * 7,
+            played=today - timedelta(days=5),
+        )
+        _attempt(
+            user, slug="cricket-count-up", mode="bonus",
+            points=30, secondary=18, visits=[[2, 1, 0]] * 7,
+            played=today, dart_set="Target 22g",
+        )
+        _attempt(
+            user, slug="bullseye-count-up", mode="bonus",
+            points=125, secondary=2, visits=[[50, 25, 0], [0, 0, 0]],
+            played=today - timedelta(days=1), dart_set="Target 22g",
+        )
+        db.session.commit()
+        return user
+
+
+def test_save_stamps_darts_thrown(app, admin_client):
+    response = admin_client.post(
+        "/api/sessions", json={"week": 1, "visits": [3] * 20}
+    )
+    assert response.status_code == 200
+    with app.app_context():
+        assert PlaySession.query.one().darts_thrown == 60
+
+
+def test_migration_backfills_darts_thrown(app):
+    from app import _ensure_schema
+
+    with app.app_context():
+        user = User.query.filter_by(email="admin@test.local").one()
+        legacy = PlaySession(
+            user_id=user.id,
+            game_slug="bobs-27",
+            mode="bonus",
+            points=0,
+            secondary=0,
+            visits=[0] * 5,
+        )
+        db.session.add(legacy)
+        db.session.commit()
+        legacy_id = legacy.id
+        assert db.session.get(PlaySession, legacy_id).darts_thrown is None
+
+        _ensure_schema()
+
+        assert db.session.get(PlaySession, legacy_id).darts_thrown == 15
+
+
+def test_snapshot_numbers_are_pinned(app):
+    user = _seed(app)
+    today = date.today()
+    with app.app_context():
+        user = db.session.merge(user)
+        snapshot = build_snapshot(user, today=today)
+
+        games = {entry["game"].slug: entry for entry in snapshot["games"]}
+        double = games["double-trouble"]
+        assert double["attempts"] == 3
+        assert double["best_points"] == 400
+        assert double["best_secondary"] == 60
+        assert double["average"] == 266.7
+        assert double["darts_thrown"] == 180
+        assert double["last_played"] == today
+
+        sweet = games["sweet-16"]
+        # Equal points: the higher secondary total wins the best attempt.
+        assert sweet["attempts"] == 2
+        assert sweet["best_points"] == 200
+        assert sweet["best_secondary"] == 50
+        assert sweet["average"] == 200.0
+        assert sweet["darts_thrown"] == 120
+
+        bonus = {entry["game"].slug: entry for entry in snapshot["bonus_games"]}
+        bob = bonus["bobs-27"]
+        assert bob["attempts"] == 2
+        assert bob["variant_stats"]["classic"]["best_points"] == 500
+        assert bob["variant_stats"]["classic"]["darts_thrown"] == 63
+        assert bob["variant_stats"]["negative"]["best_points"] == 100
+        assert bob["variant_stats"]["negative"]["darts_thrown"] == 63
+        cricket = bonus["cricket-count-up"]
+        assert cricket["attempts"] == 2
+        assert cricket["best_points"] == 30
+        assert cricket["best_secondary"] == 18
+        assert cricket["average"] == 30.0
+        assert bonus["bullseye-count-up"]["best_points"] == 125
+
+        assert snapshot["program_score"] == 500
+        assert snapshot["weeks_played"] == 2
+        assert snapshot["cycle_game_best_total"] == 500
+        assert snapshot["game_best_total"] == 600
+        assert snapshot["sessions_count"] == 10
+        assert snapshot["darts_thrown"] == 474
+        assert snapshot["cycle_darts_thrown"] == 240
+        assert snapshot["streak"] == 6
+
+        # Current weeks: week 1 best 300, week 2 tie resolved to 50 hits.
+        assert snapshot["weeks"][0]["best_points"] == 300
+        assert snapshot["weeks"][1]["best_points"] == 200
+        assert snapshot["weeks"][1]["best_secondary"] == 50
+
+        # Newest first, capped at 8.
+        assert len(snapshot["recent"]) == 8
+
+        # Cycle comparison across both cycles.
+        comparison = {row["game"].slug: row for row in snapshot["cycle_comparison"]}
+        double_cells = {
+            cell["cycle"].number: cell["best"].points if cell["best"] else None
+            for cell in comparison["double-trouble"]["cells"]
+        }
+        assert double_cells == {1: 400, 2: 300}
+        assert comparison["double-trouble"]["best"].points == 400
+
+        assert dart_set_options(snapshot["sessions"], []) == [
+            "Bunting 18g",
+            "Target 22g",
+        ]
+        breakdown = {
+            row["name"]: (row["attempts"], row["darts"])
+            for row in dart_set_breakdown(snapshot["sessions"])
+        }
+        assert breakdown[""] == (3, 144)
+        assert breakdown["Bunting 18g"] == (2, 123)
+        assert breakdown["Target 22g"] == (5, 207)
