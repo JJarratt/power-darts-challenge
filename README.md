@@ -170,8 +170,8 @@ Caddy handles certificates automatically. With nginx, forward `Host`,
 
 Every account picks its own theme in **Account settings → Appearance**, and it
 follows you across devices. **Dracula** is the default dark violet; **MVGreen**
-is a charcoal theme built on MVG greens and acid lime; **Blue Steeltip** is the
-light one, in PDC navy and steel blue. The browser chrome and installed PWA
+is a charcoal theme built on greens and acid lime; **Blue Steeltip** is the
+light one, in navy and steel blue. The browser chrome and installed PWA
 colours follow too. Anonymous pages use Dracula.
 
 Themes are token blocks: one registry entry in `app/themes.py` and one
@@ -234,17 +234,6 @@ flask --app app init-db
 flask --app app create-admin you@example.com 'a-strong-password' --username you
 flask --app app seed-admin
 ```
-
-## Security
-
-- Invite-only: no registration route. Tokens are random, single-use and expire.
-- Passwords use Werkzeug's scrypt; the admin can reset accounts to a temporary
-  password.
-- CSRF protection on every form and on the JSON API (`X-CSRFToken` header).
-- Login throttling: 12 failed attempts per IP per five minutes.
-- Session cookies are `HttpOnly` and `SameSite=Lax`; set
-  `SESSION_COOKIE_SECURE=1` behind HTTPS. CSP and the usual hardening headers
-  are set on every response.
 
 ## Licence
 
