@@ -625,7 +625,7 @@ def _bullseye_count_up_definition() -> Game:
         max_secondary=0,
         entry="darts",
         kind="bonus",
-        category="Bull",
+        category="Bulls",
         tagline="Three darts at the bull, keep going while you hit.",
         rules=(
             "Throw three darts at the bullseye each round. The outer bull scores "
