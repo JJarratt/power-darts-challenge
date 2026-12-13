@@ -74,3 +74,30 @@ jobs:
       - name: Clean up
         if: always()
         run: docker rm -f pdc-ci || true
+
+  browser:
+    # Playwright drives Chromium through the golden paths the browser pad
+    # owns: keyboard scoring, Bullseye's dynamic rounds, and CSP-safe delete.
+    needs: pytest
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: |
+            requirements.txt
+            requirements-dev.txt
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements-dev.txt
+
+      - name: Install Chromium
+        run: python -m playwright install --with-deps chromium
+
+      - name: Run browser smoke tests
+        run: python -m pytest smoke -q
