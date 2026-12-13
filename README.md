@@ -206,7 +206,16 @@ pip install -r requirements-dev.txt
 python -m pytest
 ```
 
-GitHub Actions runs the same suite on every push and pull request.
+GitHub Actions runs the same suite on every push and pull request, then builds
+the Docker image and checks it boots.
+
+For the browser smoke tests (login, saving an attempt, Bullseye rounds,
+CSP-safe delete), install Chromium once and run them explicitly:
+
+```bash
+python -m playwright install chromium
+python -m pytest smoke
+```
 
 ```
 app/

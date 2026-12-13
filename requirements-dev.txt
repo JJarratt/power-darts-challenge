@@ -1,3 +1,4 @@
 # Development / test extras
 -r requirements.txt
 pytest>=9.2.0,<10
+playwright>=1.49,<2
