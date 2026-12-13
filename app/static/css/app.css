@@ -74,6 +74,7 @@
   --red-pale: #ffd0d0;
 
   --display: var(--purple);
+  --target-gradient: linear-gradient(100deg, #ff37b0 0%, #b06bff 48%, #4ae6ff 100%);
   --neon: linear-gradient(90deg, var(--pink) 0%, var(--purple) 50%, var(--cyan) 100%);
   --sunset: linear-gradient(90deg, var(--orange) 0%, var(--pink) 100%);
   --panel: linear-gradient(180deg, rgb(var(--surface-2-rgb) / 0.5), rgb(var(--surface-rgb) / 0.92));
@@ -111,6 +112,7 @@
   --ink-rgb: 8 10 8;
   --ink-strong-rgb: 5 6 5;
 
+  --target-gradient: linear-gradient(100deg, #00ff5e 0%, #00c93f 50%, #e2ff00 100%);
   --muted-2: #a8bca9;
   --white: #f2f5f2;
   --red-soft: #ff9d94;
@@ -141,6 +143,7 @@
   --ink-rgb: 247 241 230;
   --ink-strong-rgb: 255 253 247;
 
+  --target-gradient: linear-gradient(100deg, #1c4a31 0%, #2f6b45 50%, #b5892f 100%);
   --muted-2: #8b7357;
   --white: #f7f1e6;
   --red-soft: #8f2c2c;
@@ -1445,10 +1448,11 @@ table.table {
   position: absolute;
   inset: 0 -0.2em;
   white-space: nowrap;
-  background: var(--neon);
+  background-image: var(--target-gradient);
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
+  -webkit-text-stroke: 0.012em var(--cyan);
   pointer-events: none;
 }
 
