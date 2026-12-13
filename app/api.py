@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from datetime import date
 
 from flask import Blueprint, jsonify, request, url_for
@@ -15,37 +16,47 @@ from .models import DartSet, PlaySession
 bp = Blueprint("api", __name__, url_prefix="/api")
 
 
-def _parse_played_at(raw) -> date:
-    if not raw:
-        return date.today()
-    try:
-        return date.fromisoformat(str(raw))
-    except ValueError as exc:
-        raise ValueError("played_at must be an ISO date (YYYY-MM-DD)") from exc
+def _integer(value, field: str) -> int:
+    """Strict integer coercion for IDs; never truncate floats or accept bools."""
+    if isinstance(value, bool):
+        raise ValueError(f"{field} must be a whole number")
+    if isinstance(value, int):
+        return value
+    if isinstance(value, str):
+        stripped = value.strip()
+        if stripped and stripped.lstrip("+-").isdigit():
+            return int(stripped)
+    raise ValueError(f"{field} must be a whole number")
 
 
-def _previous_best(
-    user_id: int, game: Game, variant: str, exclude_id: int | None
-) -> PlaySession | None:
-    query = PlaySession.query.filter_by(user_id=user_id, game_slug=game.slug)
+def _previous_best(user_id: int, game: Game, variant: str) -> PlaySession | None:
+    query = PlaySession.query.filter(
+        PlaySession.user_id == user_id,
+        PlaySession.game_slug == game.slug,
+        PlaySession.mode.in_(("challenge", "bonus")),
+    )
     if game.has_variants:
         query = query.filter_by(variant=variant)
-    if exclude_id:
-        query = query.filter(PlaySession.id != exclude_id)
-    sessions = query.all()
-    if not sessions:
-        return None
-    if game.lower_is_better:
-        return min(sessions, key=lambda s: (s.points, s.secondary, s.id))
-    return max(sessions, key=lambda s: (s.points, s.secondary, -s.id))
+    ordering = (
+        (PlaySession.points.asc(), PlaySession.secondary.asc(), PlaySession.id.asc())
+        if game.lower_is_better
+        else (
+            PlaySession.points.desc(),
+            PlaySession.secondary.desc(),
+            PlaySession.id.asc(),
+        )
+    )
+    return query.order_by(*ordering).first()
 
 
-def _is_better(game: Game, points: int, previous: PlaySession | None) -> bool:
+def _is_better(
+    game: Game, points: int, secondary: int, previous: PlaySession | None
+) -> bool:
     if previous is None:
         return True
-    if game.lower_is_better:
-        return points < previous.points
-    return points > previous.points
+    candidate = (points, secondary)
+    incumbent = (previous.points, previous.secondary)
+    return candidate < incumbent if game.lower_is_better else candidate > incumbent
 
 
 @bp.post("/sessions")
@@ -54,16 +65,29 @@ def save_session():
     payload = request.get_json(silent=True)
     if not isinstance(payload, dict):
         return jsonify(ok=False, error="Expected a JSON body."), 400
+    for field in ("mode", "game_slug", "variant"):
+        if field in payload and payload[field] is not None and not isinstance(
+            payload[field], str
+        ):
+            return jsonify(ok=False, error=f"{field} must be a string."), 400
+
+    setup = payload.get("setup", {})
+    if not isinstance(setup, dict):
+        return jsonify(ok=False, error="setup must be an object."), 400
+    if len(json.dumps(setup, separators=(",", ":"))) > 4096:
+        return jsonify(ok=False, error="setup is too large."), 400
 
     cycle = ensure_cycle(current_user)
+    # Persist a lazy rollover even if this save is rejected below.
+    db.session.commit()
     today = date.today()
 
     session_id = payload.get("session_id")
     session = None
     if session_id:
         try:
-            session_id = int(session_id)
-        except (TypeError, ValueError):
+            session_id = _integer(session_id, "session_id")
+        except (TypeError, ValueError, OverflowError):
             return jsonify(ok=False, error="Invalid session id."), 400
         session = db.session.get(PlaySession, session_id)
         if session is None or session.user_id != current_user.id:
@@ -92,8 +116,8 @@ def save_session():
 
         if raw_mode in {"challenge", ""} and week_raw is not None:
             try:
-                week = int(week_raw)
-            except (TypeError, ValueError):
+                week = _integer(week_raw, "week")
+            except (TypeError, ValueError, OverflowError):
                 return jsonify(ok=False, error="A valid week is required."), 400
             if not 1 <= week <= 24:
                 return jsonify(ok=False, error="Week must be between 1 and 24."), 400
@@ -147,24 +171,32 @@ def save_session():
     except ValueError as exc:
         return jsonify(ok=False, error=str(exc)), 400
 
-    previous = _previous_best(
-        current_user.id, game, variant, session.id if session else None
-    )
-    is_pb = _is_better(game, score.points, previous)
+    # For edits, include the row's own old score: replacing the only attempt
+    # with a worse score is not a new PB. New attempts have no row yet.
+    previous = _previous_best(current_user.id, game, variant)
+    previous_points = previous.points if previous else None
+    previous_secondary = previous.secondary if previous else None
+    is_pb = _is_better(game, score.points, score.secondary, previous)
 
     dart_set = None
-    raw_dart_set = payload.get("dart_set_id")
-    if raw_dart_set not in (None, ""):
+    missing = object()
+    raw_dart_set = payload.get("dart_set_id", missing)
+    preserve_dart_set = session is not None and (
+        raw_dart_set is missing or raw_dart_set == "preserve"
+    )
+    if raw_dart_set == "preserve" and session is None:
+        return jsonify(ok=False, error="Nothing to preserve on a new attempt."), 400
+    if not preserve_dart_set and raw_dart_set not in (None, "", missing):
         if not current_user.dart_sets_enabled:
             return jsonify(ok=False, error="Dart set tracking is off."), 400
         try:
-            dart_set_id = int(raw_dart_set)
-        except (TypeError, ValueError):
+            dart_set_id = _integer(raw_dart_set, "dart_set_id")
+        except (TypeError, ValueError, OverflowError):
             return jsonify(ok=False, error="Invalid dart set."), 400
         dart_set = db.session.get(DartSet, dart_set_id)
         if dart_set is None or dart_set.user_id != current_user.id:
             return jsonify(ok=False, error="Dart set not found."), 400
-    elif session is None and current_user.dart_sets_enabled:
+    elif raw_dart_set is missing and session is None and current_user.dart_sets_enabled:
         dart_set = next(
             (item for item in current_user.dart_sets if item.is_default),
             current_user.dart_sets[0] if current_user.dart_sets else None,
@@ -174,13 +206,10 @@ def save_session():
         session = PlaySession(user_id=current_user.id, played_at=today)
         db.session.add(session)
         session.cycle_id = cycle.id if mode == "challenge" else None
-    elif payload.get("played_at"):
-        # Only an explicit payload date can move an existing attempt; the score
-        # pad never sends one, so edits preserve the original date.
-        try:
-            session.played_at = _parse_played_at(payload.get("played_at"))
-        except ValueError as exc:
-            return jsonify(ok=False, error=str(exc)), 400
+    elif "played_at" in payload:
+        # played_at drives the daily gate and streaks, so it is immutable. The
+        # score pad already preserves the original date during ordinary edits.
+        return jsonify(ok=False, error="An attempt's date cannot be changed."), 400
 
     session.week_index = week if mode == "challenge" else None
     session.game_slug = game.slug
@@ -189,16 +218,19 @@ def save_session():
     session.points = score.points
     session.secondary = score.secondary
     session.metrics = dict(score.metrics)
-    session.setup = payload.get("setup") if isinstance(payload.get("setup"), dict) else {}
+    session.setup = setup
     session.ended_reason = score.ended_reason
     session.rules_version = "1"
     session.visits = normalized
-    if dart_set is not None:
-        session.dart_set_id = dart_set.id
-        session.dart_set_name = dart_set.name
-    elif session is None:
-        session.dart_set_id = None
-        session.dart_set_name = ""
+    if not preserve_dart_set:
+        if dart_set is not None:
+            session.dart_set_id = dart_set.id
+            session.dart_set_name = dart_set.name
+        else:
+            # An explicit null clears the set; an omitted field during editing
+            # preserves it, including a deleted set's historical name.
+            session.dart_set_id = None
+            session.dart_set_name = ""
 
     db.session.commit()
 
@@ -224,7 +256,8 @@ def save_session():
         },
         pb={
             "is_pb": is_pb,
-            "previous": previous.points if previous else None,
+            "previous": previous_points,
+            "previous_secondary": previous_secondary,
             "points": score.points,
             "first": previous is None,
             "variant": variant,

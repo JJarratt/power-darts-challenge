@@ -4,7 +4,7 @@
  * exists so the app can be installed and so navigation fails gracefully with
  * a styled offline page instead of a browser error.
  */
-const VERSION = "pdc-v7";
+const VERSION = "pdc-v8";
 const PRECACHE = `${VERSION}-precache`;
 const RUNTIME = `${VERSION}-runtime`;
 
@@ -45,7 +45,10 @@ self.addEventListener("activate", (event) => {
       .then((keys) =>
         Promise.all(
           keys
-            .filter((key) => key !== PRECACHE && key !== RUNTIME)
+            .filter(
+              (key) =>
+                key.startsWith("pdc-") && key !== PRECACHE && key !== RUNTIME
+            )
             .map((key) => caches.delete(key))
         )
       )
@@ -86,9 +89,7 @@ self.addEventListener("fetch", (event) => {
           return response;
         })
         .catch(() =>
-          caches
-            .match(request)
-            .then((cached) => cached || caches.match("/static/offline.html"))
+          caches.match(request).then((cached) => cached || Response.error())
         )
     );
   }

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections import defaultdict
 from datetime import date, timedelta
 
 from .cycles import current_week, game_for_cycle_week, weekly_unlocked
@@ -137,10 +138,12 @@ def week_summary(
     sessions: list[PlaySession],
     *,
     today: date | None = None,
+    matching_sessions: list[PlaySession] | None = None,
 ) -> dict:
     game = game_for_cycle_week(cycle, week)
+    candidates = [s for s in sessions if s.week_index == week] if matching_sessions is None else matching_sessions
     week_sessions = sorted(
-        [s for s in sessions if s.week_index == week],
+        candidates,
         key=lambda s: (s.points, s.secondary, -s.id),
         reverse=True,
     )
@@ -181,13 +184,23 @@ def _cycle_summary(
     cycle: ChallengeCycle,
     sessions: list[PlaySession],
     today: date,
+    *,
+    cycle_sessions: list[PlaySession] | None = None,
 ) -> dict:
-    challenge = [
-        s
-        for s in sessions
-        if s.mode == "challenge" and s.cycle_id == cycle.id
+    challenge = (
+        [s for s in sessions if s.mode == "challenge" and s.cycle_id == cycle.id]
+        if cycle_sessions is None
+        else [s for s in cycle_sessions if s.mode == "challenge"]
+    )
+    by_week: dict[int, list[PlaySession]] = defaultdict(list)
+    by_game: dict[str, list[PlaySession]] = defaultdict(list)
+    for session in challenge:
+        by_week[session.week_index].append(session)
+        by_game[session.game_slug].append(session)
+    weeks = [
+        week_summary(cycle, w, challenge, today=today, matching_sessions=by_week.get(w, []))
+        for w in range(1, 25)
     ]
-    weeks = [week_summary(cycle, w, challenge, today=today) for w in range(1, 25)]
     program_score = _program_score(weeks)
     program_max = sum(
         game_for_cycle_week(cycle, w).max_points or 0 for w in range(1, 25)
@@ -195,7 +208,7 @@ def _cycle_summary(
     best_total = 0
     cycle_games = _cycle_games(cycle)
     for game in cycle_games:
-        gs = [s for s in challenge if s.game_slug == game.slug]
+        gs = by_game.get(game.slug, [])
         best = _best(gs, game)
         best_total += best.points if best else 0
     max_total = sum(game.max_points or 0 for game in cycle_games)
@@ -220,16 +233,22 @@ def _cycle_summary(
 
 
 def _cycle_comparison(
-    cycles: list[ChallengeCycle], sessions: list[PlaySession]
+    cycles: list[ChallengeCycle],
+    sessions: list[PlaySession],
+    *,
+    indexed_sessions: dict[tuple[int, str], list[PlaySession]] | None = None,
 ) -> list[dict]:
     rows = []
     challenge = [s for s in sessions if s.mode == "challenge"]
+    if indexed_sessions is None:
+        indexed_sessions = defaultdict(list)
+        for session in challenge:
+            indexed_sessions[(session.cycle_id, session.game_slug)].append(session)
     for game in GAMES:
-        game_sessions = [s for s in challenge if s.game_slug == game.slug]
         cells = []
         best_ever = None
         for cycle in cycles:
-            cs = [s for s in game_sessions if s.cycle_id == cycle.id]
+            cs = indexed_sessions.get((cycle.id, game.slug), [])
             best = _best(cs, game)
             cells.append({"cycle": cycle, "best": best})
             if best and (
@@ -273,13 +292,25 @@ def build_snapshot(
     cycles = sorted(user.cycles, key=lambda c: (c.start_date, c.number))
     active_cycle = cycle or user.cycle_on(today) or (cycles[-1] if cycles else None)
 
-    cycle_summaries = [_cycle_summary(c, sessions, today) for c in cycles]
+    # Index once instead of rescanning every attempt for every cycle and game.
+    cycle_sessions: dict[int, list[PlaySession]] = defaultdict(list)
+    comparison_sessions: dict[tuple[int, str], list[PlaySession]] = defaultdict(list)
+    game_sessions: dict[str, list[PlaySession]] = defaultdict(list)
+    for session in sessions:
+        game_sessions[session.game_slug].append(session)
+        if session.mode == "challenge":
+            cycle_sessions[session.cycle_id].append(session)
+            comparison_sessions[(session.cycle_id, session.game_slug)].append(session)
+    cycle_summaries = [
+        _cycle_summary(c, sessions, today, cycle_sessions=cycle_sessions.get(c.id, []))
+        for c in cycles
+    ]
     summary = next(
         (s for s in cycle_summaries if active_cycle and s["cycle"].id == active_cycle.id),
         cycle_summaries[-1] if cycle_summaries else None,
     )
 
-    all_time_games = [game_stats(game, sessions) for game in ALL_GAMES]
+    all_time_games = [game_stats(game, game_sessions.get(game.slug, [])) for game in ALL_GAMES]
     challenge_games = [entry for entry in all_time_games if not entry["game"].is_bonus]
     bonus_games = [entry for entry in all_time_games if entry["game"].is_bonus]
     game_best_total = sum(entry["best_points"] for entry in challenge_games)
@@ -336,7 +367,9 @@ def build_snapshot(
         "streak": _streak(sessions, today),
         "recent": recent,
         "total_max": sum(g.max_points or 0 for g in GAMES),
-        "cycle_comparison": _cycle_comparison(cycles, sessions),
+        "cycle_comparison": _cycle_comparison(
+            cycles, sessions, indexed_sessions=comparison_sessions
+        ),
     }
 
 

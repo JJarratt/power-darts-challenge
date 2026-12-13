@@ -58,6 +58,27 @@
     if (installBtn) installBtn.hidden = true;
   });
 
+  /* -- Confirm destructive forms --------------------------------------- */
+  document.addEventListener("submit", function (event) {
+    var form = event.target.closest("form[data-confirm]");
+    if (!form) return;
+    if (!window.confirm(form.getAttribute("data-confirm"))) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+    }
+  });
+
+  /* -- Auto-submit filters ---------------------------------------------- */
+  document.addEventListener("change", function (event) {
+    var select = event.target.closest("select[data-auto-submit]");
+    if (!select || !select.form) return;
+    if (typeof select.form.requestSubmit === "function") {
+      select.form.requestSubmit();
+    } else {
+      select.form.submit();
+    }
+  });
+
   /* -- Copy buttons ----------------------------------------------------- */
   document.addEventListener("click", function (event) {
     var trigger = event.target.closest("[data-copy-target]");

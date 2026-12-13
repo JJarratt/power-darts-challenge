@@ -26,7 +26,7 @@
     {% endif %}
     <form method="get" class="inline-form" style="align-items: center;">
       <label class="sr-only" for="cycle-select">Cycle</label>
-      <select id="cycle-select" name="cycle" onchange="this.form.submit()">
+      <select id="cycle-select" name="cycle" data-auto-submit>
         {% for option in cycle_options %}
           <option value="{{ option.cycle.id }}" {{ 'selected' if option.cycle.id == cycle.id }}>
             Cycle {{ option.cycle.number }} · {{ option.cycle.start_date|datefmt }}

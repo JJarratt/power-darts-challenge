@@ -13,7 +13,14 @@
         {% endif %}
     </p>
     <h1>{{ game.name }}</h1>
-    <p class="muted" style="margin: 0;">{{ game.tagline }} · {{ game.visits }} {{ game.visit_noun|lower }}{{ '' if game.visits == 1 else 's' }} of {{ game.darts_per_visit }} darts</p>
+    <p class="muted" style="margin: 0;">
+      {{ game.tagline }} ·
+      {% if game.open_ended %}
+        Open-ended {{ game.visit_noun|lower }}s of {{ game.darts_per_visit }} darts
+      {% else %}
+        {{ game.visits }} {{ game.visit_noun|lower }}{{ '' if game.visits == 1 else 's' }} of {{ game.darts_per_visit }} darts
+      {% endif %}
+    </p>
   </div>
   <div class="btn-row">
     <a class="btn btn-ghost btn-sm" href="{{ back_url }}">Back</a>
@@ -57,7 +64,7 @@
     <div class="visit-dots" id="visit-dots" aria-label="Visit progress"></div>
 
     <div class="target-box">
-      <span class="target-label" id="visit-step">{{ game.visit_noun }} 1 of {{ game.visits }}</span>
+      <span class="target-label" id="visit-step">{{ game.visit_noun }} 1{% if not game.open_ended %} of {{ game.visits }}{% endif %}</span>
       <div class="target" id="target" data-text="{{ game.target_for_visit(0) }}">{{ game.target_for_visit(0) }}</div>
       <span class="chip chip-soft" id="target-meta">{% if game.max_points %}{{ game.max_points }} {{ 'marks' if game.score_unit == 'marks' else 'pts' }} available{% else %}Keep hitting to continue{% endif %}</span>
     </div>
@@ -90,13 +97,19 @@
       </div>
       <div class="btn-row" style="margin-top: 0.6rem;">
         <span class="chip chip-green" id="live-secondary">0 {{ game.secondary_label|lower }}</span>
-        <span class="chip chip-soft"><span id="visit-count">0</span> {% if game.open_ended %}{{ game.visit_noun|lower }}s{% else %}/{{ game.visits }} {{ game.visit_noun|lower }}{{ '' if game.visits == 1 else 's' }}{% endif %}</span>
+        <span class="chip chip-soft"><span id="visit-count">0</span> {{ game.visit_noun|lower }}{{ '' if game.visits == 1 and not game.open_ended else 's' }}</span>
       </div>
       <div style="margin-top: 0.9rem;">
         {% if dart_sets_enabled %}
           <div class="field dart-set-field">
             <label for="dart-set-select">Dart set</label>
             <select id="dart-set-select">
+              {% if edit_session %}
+                <option value="preserve" {{ 'selected' if selected_dart_set_id is none }}>
+                  Keep {{ selected_dart_set_name or 'no set' }}
+                </option>
+              {% endif %}
+              <option value="none" {{ 'selected' if not edit_session and selected_dart_set_id is none }}>No set</option>
               {% for dart_set in dart_sets %}
                 <option value="{{ dart_set.id }}" {{ 'selected' if dart_set.id == selected_dart_set_id }}>
                   {{ dart_set.label }}

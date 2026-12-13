@@ -12,7 +12,8 @@ just want to score.
 ## What it is
 
 - **A 24-week program.** Twelve routines, two phases, and the best attempt in
-  each week counts. 4,900 points available per cycle, 9,800 across all 24 weeks.
+  each week counts. Each twelve-routine phase offers 4,900 points; the full
+  24-week cycle offers 9,800.
 - **A daily gate.** Save a completed attempt at the current week's game first;
   the server then unlocks every challenge week until midnight.
 - **Bonus games.** Bob's 27 and Cricket Count Up, with their own PBs and
@@ -152,8 +153,9 @@ curl -fsS http://localhost:8000/healthz && echo OK
 ```
 
 `--build` matters: the image contains the code from build time, so without it a
-pull changes nothing that is running. Schema changes are additive and applied
-on startup, so the restart is the migration.
+pull changes nothing that is running. The container entrypoint runs the additive
+SQLite migration once before Gunicorn starts; don't start multiple web replicas
+against the same database file while it runs.
 
 ### HTTPS
 
@@ -167,7 +169,9 @@ darts.example.com {
 ```
 
 Caddy handles certificates automatically. With nginx, forward `Host`,
-`X-Forwarded-For` and `X-Forwarded-Proto`.
+`X-Forwarded-For` and `X-Forwarded-Proto`. Only then set
+`TRUST_PROXY_HEADERS=1`, bind port 8000 to localhost/private networking, and keep
+`SESSION_COOKIE_SECURE=1`.
 
 ## Themes
 
@@ -188,8 +192,9 @@ Themes are token blocks: one registry entry in `app/themes.py` and one
 - Back up by stopping the container and copying `data/`, or run
   `sqlite3 data/app.db ".backup 'backup.db'"` while it's live.
 - Deleting a player removes their cycles and attempts (database cascade).
-- Changes to the schema are additive, so upgrades don't need manual surgery.
-  A fresh database is still the cleanest option from a much older copy.
+- Changes to the schema are additive and are applied by the container's
+  one-off migration step. A fresh database is still the cleanest option from a
+  much older copy.
 
 ## Development
 
@@ -235,6 +240,7 @@ automatically.
 ### CLI helpers
 
 ```bash
+flask --app app migrate
 flask --app app init-db
 flask --app app create-admin you@example.com 'a-strong-password' --username you
 flask --app app seed-admin
