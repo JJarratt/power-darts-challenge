@@ -128,11 +128,13 @@ def _ensure_schema() -> None:
             "VARCHAR(80) NOT NULL DEFAULT ''"
         )
 
-    if not statements:
-        return
     with db.engine.begin() as connection:
         for statement in statements:
             connection.execute(text(statement))
+        # Traditional was replaced by Steel; carry an existing choice over.
+        connection.execute(
+            text("UPDATE users SET theme = 'steel' WHERE theme = 'traditional'")
+        )
 
 
 def _ensure_sqlite_directory(app: Flask) -> None:

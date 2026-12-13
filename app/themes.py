@@ -40,17 +40,17 @@ MVGREEN = Theme(
     swatches=("#00E640", "#00B83F", "#B7F500"),
 )
 
-TRADITIONAL = Theme(
-    slug="traditional",
-    label="Traditional",
-    description="Warm ivory and parchment with dartboard green, traditional red and brass.",
-    theme_color="#EDE3D0",
-    background_color="#EDE3D0",
-    swatches=("#24583B", "#A83232", "#B38A45"),
+STEEL = Theme(
+    slug="steel",
+    label="Blue Steeltip",
+    description="Cool blue-grey with PDC navy and steel blue.",
+    theme_color="#F4F7FB",
+    background_color="#F4F7FB",
+    swatches=("#142342", "#1E5A8A", "#3B82F6"),
     color_scheme="light",
 )
 
-THEMES: tuple[Theme, ...] = (DRACULA, MVGREEN, TRADITIONAL)
+THEMES: tuple[Theme, ...] = (DRACULA, MVGREEN, STEEL)
 THEME_BY_SLUG: dict[str, Theme] = {theme.slug: theme for theme in THEMES}
 DEFAULT_THEME = DRACULA.slug
 
