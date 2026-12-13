@@ -79,28 +79,19 @@ def _pb_by_variant(entry: dict) -> dict:
     }
 
 
-def _dart_set_context(edit_session: PlaySession | None = None) -> dict:
+def _dart_set_context() -> dict:
     """Sets, feature flag and preselection for the score pad."""
     sets = sorted(
         current_user.dart_sets,
         key=lambda item: (not item.is_default, item.name.lower()),
     )
-    selected = None
-    if edit_session is not None and edit_session.dart_set_id:
-        selected = next(
-            (item for item in sets if item.id == edit_session.dart_set_id), None
-        )
-    if selected is None and edit_session is None:
-        selected = next((item for item in sets if item.is_default), None)
-    if selected is None and edit_session is None and sets:
+    selected = next((item for item in sets if item.is_default), None)
+    if selected is None and sets:
         selected = sets[0]
     return {
         "dart_sets": sets,
         "dart_sets_enabled": bool(current_user.dart_sets_enabled and sets),
         "selected_dart_set_id": selected.id if selected else None,
-        "selected_dart_set_name": edit_session.dart_set_name
-        if edit_session is not None
-        else "",
     }
 
 
@@ -172,54 +163,13 @@ def play(week: int):
     summary = snapshot["weeks"][week - 1]
     game = summary["game"]
 
-    edit_session = None
-    initial_visits: list = []
-    initial_variant = game.default_variant
-    session_id = request.args.get("edit", type=int)
-    if session_id:
-        edit_session = db.session.get(PlaySession, session_id)
-        if edit_session is None or edit_session.user_id != current_user.id:
-            abort(404)
-        if edit_session.mode != "challenge":
-            return redirect(
-                url_for(
-                    "main.play_game",
-                    slug=edit_session.game_slug,
-                    mode=edit_session.mode,
-                    edit=edit_session.id,
-                )
-            )
-        if edit_session.week_index != week:
-            return redirect(
-                url_for(
-                    "main.play",
-                    week=edit_session.week_index,
-                    cycle=edit_session.cycle_id,
-                    edit=edit_session.id,
-                )
-            )
-        if edit_session.cycle_id:
-            selected = db.session.get(ChallengeCycle, edit_session.cycle_id)
-            if selected is not None and selected.user_id == current_user.id:
-                cycle = selected
-                snapshot = build_snapshot(current_user, cycle)
-                summary = snapshot["weeks"][week - 1]
-                game = summary["game"]
-        initial_visits = edit_session.visits or []
-        initial_variant = edit_session.variant or game.default_variant
-
-    phase_message = (
-        phase_locked_message(cycle, week, snapshot["today"])
-        if not edit_session
-        else None
-    )
+    phase_message = phase_locked_message(cycle, week, snapshot["today"])
     if phase_message:
         flash(phase_message, "info")
         return redirect(url_for("main.week", week=week, cycle=cycle.id))
 
     if (
-        not edit_session
-        and week != snapshot["current_week"]
+        week != snapshot["current_week"]
         and not weekly_unlocked(current_user, cycle, snapshot["today"])
     ):
         flash("Play this week's challenge first to unlock the rest of today.", "info")
@@ -235,12 +185,11 @@ def play(week: int):
         game=game,
         game_stats=game_stats_entry,
         config=game.config(),
-        initial_visits=initial_visits,
-        edit_session=edit_session,
+        initial_visits=[],
         back_url=url_for("main.week", week=week, cycle=cycle.id),
-        initial_variant=initial_variant,
+        initial_variant=game.default_variant,
         pb_by_variant=_pb_by_variant(game_stats_entry),
-        **_dart_set_context(edit_session),
+        **_dart_set_context(),
     )
 
 
@@ -257,8 +206,6 @@ def play_game(slug: str):
     cycle = _cycle_for_request()
     snapshot = build_snapshot(current_user, cycle)
 
-    edit_session = None
-    initial_visits: list = []
     requested_variant = request.args.get("variant") or game.default_variant
     valid_variants = {item.key for item in game.variants}
     initial_variant = (
@@ -266,32 +213,6 @@ def play_game(slug: str):
         if requested_variant in valid_variants
         else game.default_variant
     )
-    session_id = request.args.get("edit", type=int)
-    if session_id:
-        edit_session = db.session.get(PlaySession, session_id)
-        if edit_session is None or edit_session.user_id != current_user.id:
-            abort(404)
-        if edit_session.mode == "challenge":
-            return redirect(
-                url_for(
-                    "main.play",
-                    week=edit_session.week_index,
-                    cycle=edit_session.cycle_id,
-                    edit=edit_session.id,
-                )
-            )
-        if edit_session.mode != "bonus":
-            flash("Casual play is no longer available.", "info")
-            return redirect(url_for("main.history"))
-        game = GAME_BY_SLUG.get(edit_session.game_slug, game)
-        if not game.is_bonus:
-            abort(404)
-        initial_visits = edit_session.visits or []
-        initial_variant = (
-            (edit_session.variant or initial_variant)
-            if game.variants
-            else ""
-        )
 
     game_stats_entry = _game_entry(snapshot, game)
     return render_template(
@@ -303,12 +224,11 @@ def play_game(slug: str):
         game=game,
         game_stats=game_stats_entry,
         config=game.config(),
-        initial_visits=initial_visits,
-        edit_session=edit_session,
+        initial_visits=[],
         back_url=url_for("main.games"),
         initial_variant=initial_variant,
         pb_by_variant=_pb_by_variant(game_stats_entry),
-        **_dart_set_context(edit_session),
+        **_dart_set_context(),
     )
 
 

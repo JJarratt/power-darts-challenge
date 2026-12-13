@@ -34,11 +34,14 @@ def test_api_rejects_non_integral_weeks(admin_client, bad_week):
     assert response.status_code == 400
 
 
-def test_api_rejects_fractional_session_id(admin_client):
+@pytest.mark.parametrize("bad_id", [1, 1.5, "1", True])
+def test_api_rejects_any_edit_payload(admin_client, bad_id):
     response = admin_client.post(
-        "/api/sessions", json={"session_id": 1.5, "visits": [3] * 20}
+        "/api/sessions",
+        json={"session_id": bad_id, "visits": [3] * 20},
     )
     assert response.status_code == 400
+    assert "cannot be edited" in response.get_json()["error"]
 
 
 def test_setup_metadata_is_bounded(admin_client):
@@ -54,20 +57,23 @@ def test_setup_metadata_is_bounded(admin_client):
     assert "setup" in response.get_json()["error"]
 
 
-def test_editing_only_attempt_to_worse_score_is_not_pb(app, admin_client):
+def test_edit_payload_leaves_stored_attempt_unchanged(app, admin_client):
     created = admin_client.post(
         "/api/sessions", json={"week": 1, "visits": [3] * 20}
     )
     session_id = created.get_json()["session"]["id"]
+    assert created.get_json()["session"]["points"] == 300
 
-    edited = admin_client.post(
+    blocked = admin_client.post(
         "/api/sessions", json={"session_id": session_id, "visits": [0] * 20}
     )
-    assert edited.status_code == 200
-    pb = edited.get_json()["pb"]
-    assert pb["is_pb"] is False
-    assert pb["first"] is False
-    assert pb["previous"] == 300
+    assert blocked.status_code == 400
+    assert blocked.get_json()["error"].startswith("Saved attempts cannot be edited")
+    with app.app_context():
+        attempts = PlaySession.query.all()
+        assert len(attempts) == 1
+        assert attempts[0].points == 300
+        assert attempts[0].secondary == 60
 
 
 def test_equal_points_with_more_secondary_is_pb(admin_client):
@@ -150,46 +156,16 @@ def test_bullseye_accepts_more_than_former_200_round_cap(admin_client):
         assert game.darts_for_visits(attempt.visits) == 603
 
 
-def test_edit_preserves_deleted_dart_set_and_explicit_null_clears(app, admin_client):
+def test_new_attempt_can_be_saved_with_no_dart_set(app, admin_client):
     admin_client.post("/account/darts", data={"name": "Target 22g", "weight_grams": "22"})
     admin_client.post("/account/darts/toggle", data={"enabled": "1"})
-    with app.app_context():
-        original_set = DartSet.query.one()
-        original_id = original_set.id
 
-    created = admin_client.post(
+    response = admin_client.post(
         "/api/sessions",
-        json={"week": 1, "visits": [3] * 20, "dart_set_id": original_id},
+        json={"week": 1, "visits": [3] * 20, "dart_set_id": None},
     )
-    session_id = created.get_json()["session"]["id"]
-    admin_client.post(f"/account/darts/{original_id}/delete")
-    admin_client.post("/account/darts", data={"name": "New Default", "weight_grams": "24"})
-    admin_client.post("/account/darts/toggle", data={"enabled": "1"})
-
-    page = admin_client.get(f"/play/1?edit={session_id}")
-    assert b'value="preserve" selected' in page.data
-    assert b"Keep Target 22g" in page.data
-
-    preserved = admin_client.post(
-        "/api/sessions",
-        json={
-            "session_id": session_id,
-            "visits": [2] * 20,
-            "dart_set_id": "preserve",
-        },
-    )
-    assert preserved.status_code == 200
+    assert response.status_code == 200
     with app.app_context():
-        attempt = db.session.get(PlaySession, session_id)
-        assert attempt.dart_set_id is None
-        assert attempt.dart_set_name == "Target 22g"
-
-    cleared = admin_client.post(
-        "/api/sessions",
-        json={"session_id": session_id, "visits": [2] * 20, "dart_set_id": None},
-    )
-    assert cleared.status_code == 200
-    with app.app_context():
-        attempt = db.session.get(PlaySession, session_id)
+        attempt = PlaySession.query.one()
         assert attempt.dart_set_id is None
         assert attempt.dart_set_name == ""

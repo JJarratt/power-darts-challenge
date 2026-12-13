@@ -34,6 +34,18 @@ def test_play_pad_handles_bob_truncation_and_open_ended_state():
     assert "new Array(TOTAL).fill(null)" in PLAY_JS  # fixed games only, in else branch
 
 
+def test_saved_attempts_have_no_edit_affordance():
+    macros = (ROOT / "app/templates/_macros.html").read_text()
+    play = (ROOT / "app/templates/play.html").read_text()
+    routes = (ROOT / "app/routes.py").read_text()
+
+    assert ">Edit<" not in macros
+    assert "edit_session" not in play
+    assert "data-session-id" not in play
+    assert 'request.args.get("edit"' not in routes
+    assert '"preserve"' not in (ROOT / "app/static/js/play.js").read_text()
+
+
 def test_pending_save_is_dirty_until_success_allows_leave():
     assert "if (allowLeave) return false;\n    if (saving) return true;" in PLAY_JS
 

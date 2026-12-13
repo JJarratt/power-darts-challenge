@@ -12,7 +12,6 @@
   } catch (err) {
     initial = [];
   }
-  var sessionId = root.dataset.sessionId ? Number(root.dataset.sessionId) : null;
   var saveUrl = root.dataset.saveUrl;
   var backUrl = root.dataset.backUrl;
   var mode = root.dataset.mode;
@@ -897,14 +896,11 @@
       game_slug: gameSlug,
       variant: variant,
       visits: completedVisits(),
-      session_id: sessionId,
     };
     if (mode === "challenge") payload.week = week;
     var dartSetSelect = $("dart-set-select");
     if (dartSetSelect) {
-      if (dartSetSelect.value === "preserve") {
-        payload.dart_set_id = "preserve";
-      } else if (dartSetSelect.value === "none" || dartSetSelect.value === "") {
+      if (dartSetSelect.value === "none" || dartSetSelect.value === "") {
         payload.dart_set_id = null;
       } else {
         payload.dart_set_id = Number(dartSetSelect.value);

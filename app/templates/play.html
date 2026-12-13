@@ -27,12 +27,6 @@
   </div>
 </div>
 
-{% if edit_session %}
-  <div class="flash flash-info" style="margin-bottom: 1rem;">
-    Editing the attempt from {{ edit_session.played_at|datefmt }}. Saving replaces its score.
-  </div>
-{% endif %}
-
 {% if game.variants %}
   <div class="mode-toggle" role="group" aria-label="Game variant" id="variant-toggle">
     {% for variant in game.variants %}
@@ -54,7 +48,6 @@
      data-week="{{ week if week else '' }}"
      data-config='{{ config|tojson }}'
      data-initial='{{ initial_visits|tojson }}'
-     data-session-id="{{ edit_session.id if edit_session else '' }}"
      data-variant="{{ initial_variant }}"
      data-pb='{{ pb_by_variant|tojson }}'
      data-save-url="{{ url_for('api.save_session') }}"
@@ -104,12 +97,7 @@
           <div class="field dart-set-field">
             <label for="dart-set-select">Dart set</label>
             <select id="dart-set-select">
-              {% if edit_session %}
-                <option value="preserve" {{ 'selected' if selected_dart_set_id is none }}>
-                  Keep {{ selected_dart_set_name or 'no set' }}
-                </option>
-              {% endif %}
-              <option value="none" {{ 'selected' if not edit_session and selected_dart_set_id is none }}>No set</option>
+              <option value="none" {{ 'selected' if selected_dart_set_id is none }}>No set</option>
               {% for dart_set in dart_sets %}
                 <option value="{{ dart_set.id }}" {{ 'selected' if dart_set.id == selected_dart_set_id }}>
                   {{ dart_set.label }}

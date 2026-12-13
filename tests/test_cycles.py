@@ -100,7 +100,7 @@ def test_duplicate_repair_removes_only_empty_exact_duplicates(app, admin_client)
         assert remaining[0].number == 3
 
 
-def test_attempt_date_cannot_be_changed_to_open_gate(app, admin_client):
+def test_saved_attempt_cannot_be_backdated_via_api(app, admin_client):
     created = admin_client.post(
         "/api/sessions", json={"week": 1, "visits": [3] * 20}
     )

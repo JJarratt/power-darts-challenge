@@ -197,26 +197,19 @@ def test_best_attempt_counts(app, admin_client):
     assert b"200" in page.data
 
 
-def test_edit_session(app, admin_client):
+def test_saved_attempt_cannot_be_edited(app, admin_client):
     first = admin_client.post("/api/sessions", json={"week": 1, "visits": _perfect(3)})
     session_id = first.get_json()["session"]["id"]
 
-    with app.app_context():
-        original = db.session.get(PlaySession, session_id)
-        original_date = original.played_at
-        original_cycle = original.cycle_id
-
-    second = admin_client.post(
+    blocked = admin_client.post(
         "/api/sessions",
         json={"week": 1, "session_id": session_id, "visits": _perfect(1)},
     )
-    assert second.status_code == 200
+    assert blocked.status_code == 400
+    assert "cannot be edited" in blocked.get_json()["error"]
     with app.app_context():
         assert PlaySession.query.count() == 1
-        session = PlaySession.query.one()
-        assert session.points == 100
-        assert session.played_at == original_date
-        assert session.cycle_id == original_cycle
+        assert PlaySession.query.one().points == 300
 
 
 def test_api_rejects_bad_payloads(admin_client):
@@ -523,7 +516,7 @@ def test_bonus_attempts_keep_their_own_stats(app, admin_client):
     assert b"1,437" in page.data
 
 
-def test_api_isolated_between_users(app, admin_client):
+def test_attempt_delete_is_isolated_between_users(app, admin_client):
     created = admin_client.post(
         "/api/sessions", json={"week": 1, "visits": _perfect(3)}
     )
@@ -550,11 +543,10 @@ def test_api_isolated_between_users(app, admin_client):
     )
     assert login.status_code == 302
 
-    response = admin_client.post(
-        "/api/sessions",
-        json={"week": 1, "session_id": session_id, "visits": _perfect(0)},
-    )
+    response = admin_client.post(f"/session/{session_id}/delete")
     assert response.status_code == 404
+    with app.app_context():
+        assert PlaySession.query.count() == 1
 
 
 def test_invite_flow(app, admin_client):
@@ -841,26 +833,15 @@ def test_save_session_records_dart_set(app, admin_client):
         assert session.dart_set_name == "Bunting 18G"
 
 
-def test_edit_preserves_dart_set_when_tracking_is_off(app, admin_client):
+def test_new_attempt_defaults_to_default_dart_set(app, admin_client):
     _add_set(admin_client, "Target 22g", 22)
     _enable_sets(admin_client)
-    with app.app_context():
-        set_id = DartSet.query.one().id
-    created = admin_client.post(
-        "/api/sessions",
-        json={"week": 1, "visits": _perfect(3), "dart_set_id": set_id},
+    response = admin_client.post(
+        "/api/sessions", json={"week": 1, "visits": _perfect(3)}
     )
-    session_id = created.get_json()["session"]["id"]
-
-    admin_client.post("/account/darts/toggle", data={"enabled": "0"})
-    edit = admin_client.post(
-        "/api/sessions",
-        json={"week": 1, "session_id": session_id, "visits": _perfect(2)},
-    )
-    assert edit.status_code == 200
+    assert response.status_code == 200
     with app.app_context():
-        session = db.session.get(PlaySession, session_id)
-        assert session.dart_set_id == set_id
+        session = PlaySession.query.one()
         assert session.dart_set_name == "Target 22g"
 
 
