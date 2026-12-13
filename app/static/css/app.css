@@ -116,6 +116,82 @@
   --red-pale: #ffe0db;
 }
 
+/* -- Traditional theme (light) ------------------------------------------ */
+[data-theme="traditional"] {
+  color-scheme: light;
+
+  --bg-rgb: 237 227 208;
+  --surface-rgb: 247 241 230;
+  --surface-2-rgb: 223 209 185;
+  --line-rgb: 200 184 158;
+  --text-rgb: 73 51 35;
+  --muted-rgb: 120 97 72;
+
+  --pink-rgb: 168 50 50;
+  --purple-rgb: 36 88 59;
+  --cyan-rgb: 36 88 59;
+  --green-rgb: 52 116 71;
+  --orange-rgb: 138 90 20;
+  --yellow-rgb: 122 90 31;
+  --red-rgb: 168 50 50;
+
+  --white-rgb: 247 241 230;
+  --black-rgb: 73 51 35;
+  --ink-rgb: 247 241 230;
+  --ink-strong-rgb: 255 253 247;
+
+  --muted-2: #8b7357;
+  --white: #f7f1e6;
+  --red-soft: #8f2c2c;
+  --red-pale: #f6dcd4;
+
+  --neon: linear-gradient(90deg, #24583b 0%, #347447 60%, #2a6b4b 100%);
+  --sunset: linear-gradient(90deg, #b38a45 0%, #a83232 100%);
+  --panel: linear-gradient(180deg, rgb(247 241 230 / 0.94), rgb(237 227 208 / 0.96));
+
+  --shadow: 0 20px 55px rgb(73 51 35 / 0.18);
+  --glow-pink: 0 0 26px rgb(168 50 50 / 0.16);
+  --glow-cyan: 0 0 26px rgb(36 88 59 / 0.16);
+  --glow-purple: 0 0 30px rgb(36 88 59 / 0.2);
+}
+
+/* Light theme finishing touches: warmer scene, readable form edges. */
+[data-theme="traditional"] .bg-sun {
+  opacity: 0.55;
+  filter: blur(30px);
+  background: linear-gradient(
+    180deg,
+    rgb(179 138 69 / 0.3),
+    rgb(36 88 59 / 0.06) 60%,
+    transparent 76%
+  );
+}
+[data-theme="traditional"] .bg-grid {
+  opacity: 0.22;
+}
+[data-theme="traditional"] .field input,
+[data-theme="traditional"] .field select,
+[data-theme="traditional"] .field textarea,
+[data-theme="traditional"] .inline-form input,
+[data-theme="traditional"] .inline-form select {
+  border-color: #b5a184;
+}
+[data-theme="traditional"] .theme-card:has(input:checked) {
+  box-shadow: 0 0 0 1px rgb(36 88 59 / 0.35), var(--glow-cyan);
+}
+/* Gradient-clipped Monoton is too thin to read on ivory; use solid
+   club signage colours instead. */
+[data-theme="traditional"] .brand-text,
+[data-theme="traditional"] .brand-text span {
+  background: none;
+  color: var(--text);
+  -webkit-text-fill-color: var(--text);
+}
+[data-theme="traditional"] .brand-text span {
+  color: var(--purple);
+  -webkit-text-fill-color: var(--purple);
+}
+
 /* -- Base ---------------------------------------------------------------- */
 *,
 *::before,

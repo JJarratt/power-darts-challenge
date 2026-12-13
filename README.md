@@ -295,9 +295,12 @@ Each account has its own theme, chosen in **Account settings → Appearance**
 and applied on every device that user signs in on (the sign-in page itself
 always uses Dracula). **Dracula** (the default) is the classic dark violet
 palette; **MVGreen** is a darker charcoal theme built around MVG greens
-(`#00E640` / `#00B83F`) and acid lime (`#B7F500`). The browser chrome colour,
-PWA manifest colours and the whole interface follow the selected theme;
-anonymous pages and the offline page use Dracula unless you are signed in.
+(`#00E640` / `#00B83F`) and acid lime (`#B7F500`); **Traditional** is a light
+theme on warm ivory and parchment with dartboard green (`#24583B`), traditional
+red (`#A83232`) and brass (`#B38A45`), with `color-scheme: light` so native
+controls match. The browser chrome colour, PWA manifest colours and the whole
+interface follow the selected theme; anonymous pages and the offline page use
+Dracula unless you are signed in.
 
 Themes are token blocks: `app/themes.py` registers each theme, and
 `app/static/css/app.css` defines its colours as RGB-channel tokens under
