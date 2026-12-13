@@ -610,7 +610,7 @@ small {
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
-  filter: drop-shadow(0 0 22px rgb(var(--purple-rgb) / 0.35));
+  text-shadow: 0 0 22px rgb(var(--purple-rgb) / 0.35);
   margin: 0;
 }
 .hero-week small {
@@ -655,7 +655,7 @@ small {
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
-  filter: drop-shadow(0 0 20px rgb(var(--pink-rgb) / 0.35));
+  text-shadow: 0 0 20px rgb(var(--pink-rgb) / 0.35);
 }
 .score-sm {
   font-size: clamp(2rem, 6vw, 3.2rem);
@@ -1416,7 +1416,7 @@ table.table {
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
-  filter: drop-shadow(0 0 22px rgb(var(--cyan-rgb) / 0.4));
+  text-shadow: 0 0 22px rgb(var(--cyan-rgb) / 0.4);
 }
 
 .choice-grid {
@@ -1656,7 +1656,7 @@ table.table {
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
-  filter: drop-shadow(0 0 22px rgb(var(--pink-rgb) / 0.4));
+  text-shadow: 0 0 22px rgb(var(--pink-rgb) / 0.4);
 }
 .live-score small {
   font-size: 0.26em;
@@ -1849,7 +1849,7 @@ details.disclosure[open] summary {
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
-  filter: drop-shadow(0 0 18px rgb(var(--purple-rgb) / 0.35));
+  text-shadow: 0 0 18px rgb(var(--purple-rgb) / 0.35);
 }
 .auth-brand .sub {
   font-family: var(--font-mono);
@@ -2139,7 +2139,7 @@ details.disclosure[open] summary {
   background: linear-gradient(90deg, var(--red), var(--orange));
   -webkit-background-clip: text;
   background-clip: text;
-  filter: drop-shadow(0 0 22px rgb(var(--red-rgb) / 0.5));
+  text-shadow: 0 0 22px rgb(var(--red-rgb) / 0.5);
 }
 .live-score.is-busted {
   color: var(--red);
