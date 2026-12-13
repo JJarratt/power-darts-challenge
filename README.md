@@ -217,6 +217,12 @@ python -m playwright install chromium
 python -m pytest smoke
 ```
 
+Statistics preparation can be benchmarked against a throwaway database:
+
+```bash
+python scripts/benchmark_stats.py --sizes 1000,10000,50000
+```
+
 ```
 app/
   __init__.py      app factory, CLI, error handlers, security headers

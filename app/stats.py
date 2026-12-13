@@ -73,9 +73,19 @@ def _fact(session: PlaySession) -> AttemptFact:
     )
 
 
-def load_sessions(user_id: int) -> list[AttemptFact]:
-    """Every attempt that counts towards stats, as light facts."""
-    rows = (
+def load_sessions(
+    user_id: int,
+    *,
+    mode: str | None = None,
+    game_slug: str | None = None,
+    cycle_id: int | None = None,
+    week_index: int | None = None,
+) -> list[AttemptFact]:
+    """Every attempt that counts towards stats, as light facts.
+
+    Optional filters let individual pages load only what they show.
+    """
+    query = (
         db.session.query(
             PlaySession.id,
             PlaySession.game_slug,
@@ -92,9 +102,18 @@ def load_sessions(user_id: int) -> list[AttemptFact]:
         )
         .outerjoin(ChallengeCycle, PlaySession.cycle_id == ChallengeCycle.id)
         .filter(PlaySession.user_id == user_id)
-        .order_by(PlaySession.played_at.asc(), PlaySession.id.asc())
-        .all()
     )
+    if mode is not None:
+        query = query.filter(PlaySession.mode == mode)
+    if game_slug is not None:
+        query = query.filter(PlaySession.game_slug == game_slug)
+    if cycle_id is not None:
+        query = query.filter(PlaySession.cycle_id == cycle_id)
+    if week_index is not None:
+        query = query.filter(PlaySession.week_index == week_index)
+    rows = query.order_by(
+        PlaySession.played_at.asc(), PlaySession.id.asc()
+    ).all()
     return [
         AttemptFact(
             id=row[0],
@@ -379,6 +398,7 @@ def build_snapshot(
     today: date | None = None,
     sessions: list[AttemptFact] | None = None,
     include_series: bool = False,
+    include_comparison: bool = True,
 ) -> dict:
     """One pass over light attempt facts producing everything the views need.
 
@@ -475,7 +495,9 @@ def build_snapshot(
         "total_max": sum(g.max_points or 0 for g in GAMES),
         "cycle_comparison": _cycle_comparison(
             cycles, sessions, indexed_sessions=comparison_sessions
-        ),
+        )
+        if include_comparison
+        else [],
     }
 
 
