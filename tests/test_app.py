@@ -179,8 +179,50 @@ def test_bonus_games_page_only_lists_bonus_games(admin_client):
     assert page.status_code == 200
     assert b"Bonus Games" in page.data
     assert b"Bob" in page.data
+    assert b"Cricket Count Up" in page.data
     assert b"Double Trouble" not in page.data
     assert b"Play casual" not in page.data
+
+
+def test_cricket_count_up_saves_in_bonus_mode(app, admin_client):
+    visits = [[3, 3, 3]] * 6 + [[2, 2, 2]]
+    response = admin_client.post(
+        "/api/sessions",
+        json={"mode": "bonus", "game_slug": "cricket-count-up", "visits": visits},
+    )
+    assert response.status_code == 200, response.get_json()
+    payload = response.get_json()
+    assert payload["session"]["points"] == 1095
+    assert payload["session"]["secondary"] == 21
+    assert payload["pb"]["is_pb"] is True
+    assert payload["pb"]["max"] == 1095
+
+    with app.app_context():
+        user = User.query.filter_by(email="admin@test.local").one()
+        snapshot = build_snapshot(user)
+        cricket = next(
+            item
+            for item in snapshot["bonus_games"]
+            if item["game"].slug == "cricket-count-up"
+        )
+        assert cricket["best_points"] == 1095
+        assert cricket["darts_thrown"] == 21
+
+    page = admin_client.get("/play/game/cricket-count-up")
+    assert page.status_code == 200
+    assert b'data-game="cricket-count-up"' in page.data
+    assert b'"pad": "cricket"' in page.data
+
+    # A treble bull is not a real shot, so the API rejects it.
+    bad = admin_client.post(
+        "/api/sessions",
+        json={
+            "mode": "bonus",
+            "game_slug": "cricket-count-up",
+            "visits": [[0, 0, 0]] * 6 + [[3, 0, 0]],
+        },
+    )
+    assert bad.status_code == 400
 
 
 def test_darts_thrown_counts_actual_darts():

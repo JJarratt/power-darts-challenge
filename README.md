@@ -14,9 +14,9 @@ A self-hosted, invite-only practice log for darts routines, arranged as
   current week's game first. That unlocks every challenge week for the rest of
   the day; the server enforces the lock, not just the buttons.
 - **Bonus Games tab.** Challenge routines are played only through the Program.
-  The Bonus Games tab is free practice, starting with Bob's 27. Bonus attempts
-  build their own PBs and history, but never change the 24-week Program score or
-  satisfy the daily gate.
+  The Bonus Games tab is free practice, starting with Bob's 27 and Cricket Count
+  Up. Bonus attempts build their own PBs and history, but never change the 24-week
+  Program score or satisfy the daily gate.
 - **Private by design.** No open registration. The admin creates players or sends
   one-time invite links.
 - **Installable PWA.** Online-only in v1: pages need a connection, but the app can
@@ -261,11 +261,19 @@ are played only through their week, so the daily gate cannot be bypassed. Bonus
 attempts appear in History, build their own per-game and per-variant PBs, and
 never count towards the 24-week Program score.
 
-**Bob's 27** is the first bonus game: 21 rounds from D1 to D20 and the bull,
+**Bob's 27** is a doubles routine: 21 rounds from D1 to D20 and the bull,
 starting on 27. Each hit adds the target's value; a round with no hits subtracts
 it. The inner bull scores 50; the outer bull counts as a miss. Classic ends at
 zero or below and saves the partial attempt. Negative plays all 21 rounds and may
 finish below zero. Classic and Negative have separate PBs.
+
+**Cricket Count Up** is 7 rounds of three darts, one target per round: 20 down to
+15, then the bull. Only darts in the round's target score — a single is face
+value, a double twice that and a treble three times; the outer bull scores 25 and
+the inner bull 50. Darts outside the target score zero with no penalty. The score
+pad shows one row at a time (D · target · T, or D · B for the bull) and advances
+when you press Enter; anything left unfilled counts as a miss. A perfect game is
+1,095.
 
 Scores are **always recomputed on the server** from the raw visit inputs; the
 live score pad is only a preview. The scoring engine lives in `app/games.py`, has
@@ -338,7 +346,8 @@ The suite covers:
 - all twelve challenge routines and their maxima (`4,900` total, `9,800` across
   24 weeks);
 - the week → game mapping (week 13 is Double Trouble again) and phases;
-- scoring samples, bonus darts, secondary stats, and Bob's 27 classic/negative;
+- scoring samples, bonus darts, Cricket Count Up rounds, secondary stats, and
+  Bob's 27 classic/negative;
 - darts-thrown counts for standard, dart-entry, two-dart checkout and Bob's 27
   attempts;
 - registry contract checks for every configured game;
@@ -382,10 +391,11 @@ Progress chart.
 
 A definition declares its structure: `visits`, `darts_per_visit`, `entry`
 (`count`, `finish` or `darts`), choices or dart options, per-visit points,
-starting score, score unit, variants, maximum and secondary label. The generic
+starting score, score unit, variants, maximum, secondary label and an optional
+pad layout (`pad="cricket"` draws the single D / target / T row). The generic
 play pad, save API, History filters, Bonus Games card, Progress chart and PB logic
 pick it up automatically. Only invent a new scoring strategy when the arithmetic
-is genuinely different from the standard and Bob's 27 engines.
+is genuinely different from the standard, Bob's 27 and Cricket engines.
 
 The API always recomputes the result from raw visits. Keep new games inside the
 same contract: complete attempts produce a deterministic points/secondary pair,

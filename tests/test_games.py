@@ -193,7 +193,7 @@ def test_registry_contract_for_every_game():
         assert game.visits > 0
         assert game.darts_per_visit > 0
         assert game.entry in {"count", "finish", "darts"}
-        assert game.scoring in {"standard", "bobs27"}
+        assert game.scoring in {"standard", "bobs27", "cricket"}
         assert game.secondary_label
         if game.entry == "darts":
             assert game.dart_options
@@ -208,9 +208,40 @@ def test_registry_contract_for_every_game():
 
 
 def test_bonus_games_are_registered():
-    assert [game.slug for game in BONUS_GAMES] == ["bobs-27"]
-    assert GAME_BY_SLUG["bobs-27"].is_bonus
-    assert GAME_BY_SLUG["bobs-27"].slug not in PROGRAM_SEQUENCE
+    assert [game.slug for game in BONUS_GAMES] == ["bobs-27", "cricket-count-up"]
+    for slug in ("bobs-27", "cricket-count-up"):
+        assert GAME_BY_SLUG[slug].is_bonus
+        assert GAME_BY_SLUG[slug].slug not in PROGRAM_SEQUENCE
+
+
+def test_cricket_count_up_scoring():
+    game = GAME_BY_SLUG["cricket-count-up"]
+    assert game.visits == 7
+    assert [game.target_for_visit(i) for i in range(7)] == [
+        "20", "19", "18", "17", "16", "15", "Bull"
+    ]
+    assert game.pad == "cricket"
+    assert max_score_for(game) == (1095, 21)
+
+    # Perfect rounds: trebles on 20-15, double bull (50) three times.
+    assert score_visits(game, [[3, 3, 3]] * 6 + [[2, 2, 2]]) == (1095, 21)
+    # Singles score face value; outer bull is 25.
+    assert score_visits(game, [[1, 1, 1]] * 7) == (390, 21)
+    assert score_visits(game, [[0, 0, 0]] * 7) == (0, 0)
+    assert score_visits(game, [[0, 0, 0]] * 6 + [[1, 1, 1]]) == (75, 3)
+    # A mixed round, and darts thrown counts every dart.
+    assert score_visits(game, [[2, 1, 0]] + [[0, 0, 0]] * 6) == (60, 2)
+    assert game.darts_for_visits([[0, 0, 0]] * 7) == 21
+
+    with pytest.raises(ValueError):
+        score_visits(game, [[0, 0, 0]] * 6)
+    with pytest.raises(ValueError):
+        score_visits(game, [[0, 0]] * 7)
+    with pytest.raises(ValueError):
+        score_visits(game, [[4, 0, 0]] + [[0, 0, 0]] * 6)
+    # There is no treble bull.
+    with pytest.raises(ValueError):
+        score_visits(game, [[0, 0, 0]] * 6 + [[3, 0, 0]])
 
 
 def test_phase_mapping():

@@ -77,12 +77,15 @@ class Game:
     visit_noun: str = "Visit"
     visits: int = VISITS_PER_SESSION
     darts_per_visit: int = 3
+    # Optional score-pad layout: "" is the default pad, "cricket" draws a
+    # single D / number / T row for the current target.
+    pad: str = ""
     # Some routines finish early within a visit (for example "Out in 2").
     # Values not listed here count as a full visit.
     darts_by_value: Mapping[int, int] = field(default_factory=dict)
 
     # -- scoring ----------------------------------------------------------
-    scoring: str = "standard"  # "standard" | "bobs27"
+    scoring: str = "standard"  # "standard" | "bobs27" | "cricket"
     start_points: int = 0
     points_by_visit: tuple[Mapping[int, int], ...] = ()
     secondary_by_visit: tuple[Mapping[int, int], ...] = ()
@@ -189,6 +192,7 @@ class Game:
             "bonusDartValue": self.bonus_dart_value,
             "visits": self.visits,
             "dartsPerVisit": self.darts_per_visit,
+            "pad": self.pad,
             "visitNoun": self.visit_noun,
             "targets": [self.target_for_visit(i) for i in range(self.visits)],
             "startPoints": self.start_points,
@@ -555,7 +559,51 @@ def _bobs27_definition() -> Game:
 
 BOBS_27 = _bobs27_definition()
 
-BONUS_GAMES: tuple[Game, ...] = (BOBS_27,)
+
+def _cricket_count_up_definition() -> Game:
+    # Darts are stored as multiplier codes: 0 miss, 1 single, 2 double, 3
+    # treble. The bull has no treble, so only 1 (25) and 2 (50) are valid there.
+    points_by_visit = tuple(
+        {0: 0, 1: value, 2: value * 2, 3: value * 3}
+        for value in (20, 19, 18, 17, 16, 15)
+    ) + ({0: 0, 1: 25, 2: 50},)
+    return Game(
+        slug="cricket-count-up",
+        name="Cricket Count Up",
+        order=102,
+        max_points=1095,
+        secondary_label="Hits",
+        max_secondary=21,
+        entry="darts",
+        kind="bonus",
+        category="Scoring",
+        tagline="Three darts at each cricket number, from 20 down to the bull.",
+        rules=(
+            "Seven rounds of three darts, one target per round: 20, 19, 18, 17, "
+            "16, 15 and finally the bull. Only darts in the round's target score: "
+            "a single counts its face value, a double twice that and a treble "
+            "three times. The outer bull scores 25 and the inner bull 50. Darts "
+            "outside the active target score zero with no penalty. A perfect "
+            "game scores 1,095."
+        ),
+        dart_options=(
+            {"value": 0, "label": "Miss", "short": "Miss"},
+            {"value": 1, "label": "Single", "short": "S"},
+            {"value": 2, "label": "Double", "short": "D"},
+            {"value": 3, "label": "Treble", "short": "T"},
+        ),
+        points_by_visit=points_by_visit,
+        visit_targets=("20", "19", "18", "17", "16", "15", "Bull"),
+        visit_noun="Round",
+        visits=7,
+        scoring="cricket",
+        pad="cricket",
+    )
+
+
+CRICKET_COUNT_UP = _cricket_count_up_definition()
+
+BONUS_GAMES: tuple[Game, ...] = (BOBS_27, CRICKET_COUNT_UP)
 ALL_GAMES: tuple[Game, ...] = GAMES + BONUS_GAMES
 GAME_BY_SLUG: dict[str, Game] = {g.slug: g for g in ALL_GAMES}
 
@@ -627,18 +675,22 @@ def _as_int(value: object, field_name: str) -> int:
     raise ValueError(f"{field_name} must be a whole number")
 
 
-def normalize_visit(game: Game, raw: object) -> int | list[int]:
+def normalize_visit(game: Game, raw: object, index: int = 0) -> int | list[int]:
     """Validate and coerce one visit's raw input.
 
     Dart games return a list of per-dart values; every other game returns an
-    integer choice.
+    integer choice. ``index`` selects the visit so games whose targets change
+    (Cricket Count Up) can validate against that round's allowed values.
     """
     if game.is_darts:
         if not isinstance(raw, (list, tuple)) or len(raw) != game.darts_per_visit:
             raise ValueError(
                 f"each visit needs exactly {game.darts_per_visit} darts"
             )
-        allowed = {int(o["value"]) for o in game.dart_options}
+        if game.scoring == "cricket" and game.points_by_visit:
+            allowed = set(game.points_by_visit[index % len(game.points_by_visit)])
+        else:
+            allowed = {int(o["value"]) for o in game.dart_options}
         darts = [_as_int(v, "dart") for v in raw]
         for dart in darts:
             if dart not in allowed:
@@ -671,11 +723,15 @@ def score_attempt(
     """Score whole attempt from raw visit inputs."""
     if len(visits) > game.visits:
         raise ValueError(f"an attempt has at most {game.visits} visits")
-    normalized: list[int | list[int]] = [normalize_visit(game, v) for v in visits]
+    normalized: list[int | list[int]] = [
+        normalize_visit(game, v, index) for index, v in enumerate(visits)
+    ]
     variant_key = _normalize_variant(game, variant)
 
     if game.scoring == "bobs27":
         return _score_bobs27(game, normalized, variant_key, require_complete)
+    if game.scoring == "cricket":
+        return _score_cricket(game, normalized, require_complete)
 
     points = 0
     secondary = 0
@@ -698,6 +754,33 @@ def score_attempt(
             if game.bonus_points and all(d == game.bonus_dart_value for d in darts):
                 points += game.bonus_points
             secondary += sum(1 for d in darts if d == game.bonus_dart_value)
+
+    return AttemptScore(
+        points=points,
+        secondary=secondary,
+        metrics={},
+        complete=complete,
+        ended_reason="complete" if complete else "partial",
+    )
+
+
+def _score_cricket(
+    game: Game,
+    visits: Sequence[object],
+    require_complete: bool,
+) -> AttemptScore:
+    points = 0
+    secondary = 0
+    for index, raw in enumerate(visits):
+        darts = raw  # type: ignore[assignment]
+        for dart in darts:
+            points += game.points_for_visit(index, int(dart))
+            if int(dart) > 0:
+                secondary += 1
+
+    complete = len(visits) == game.visits
+    if require_complete and not complete:
+        raise ValueError(f"an attempt needs {game.visits} rounds")
 
     return AttemptScore(
         points=points,
@@ -754,7 +837,9 @@ def validate_attempt(
 ) -> tuple[list[int | list[int]], AttemptScore]:
     """Normalize and score a complete attempt, raising ValueError if invalid."""
     score = score_attempt(game, visits, variant, require_complete=True)
-    normalized = [normalize_visit(game, v) for v in visits]
+    normalized = [
+        normalize_visit(game, v, index) for index, v in enumerate(visits)
+    ]
     return normalized, score
 
 
@@ -785,6 +870,11 @@ def score_visits(
 
 def max_score_for(game: Game) -> tuple[int, int]:
     """Theoretical maximum points/secondary for one attempt."""
+    if game.scoring == "cricket":
+        best_per_visit = sum(
+            max(mapping.values()) for mapping in game.points_by_visit
+        )
+        return best_per_visit * game.darts_per_visit, game.max_secondary
     if game.scoring == "bobs27":
         best = 3
         visits = [best] * game.visits

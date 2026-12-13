@@ -29,6 +29,7 @@
   var TOTAL = config.visits;
   var START = config.startPoints || 0;
   var IS_BOBS = config.scoring === "bobs27";
+  var IS_CRICKET = config.pad === "cricket";
   var MISS_VALUE = 0;
   if (config.dartOptions && config.dartOptions.length) {
     config.dartOptions.forEach(function (option) {
@@ -83,6 +84,16 @@
   }
 
   function visitScore(value, index) {
+    if (IS_CRICKET) {
+      var cricketPoints = 0;
+      var hits = 0;
+      value.forEach(function (dart) {
+        if (!filled(dart)) return;
+        cricketPoints += pointsFor(index, dart);
+        if (dart > 0) hits += 1;
+      });
+      return { points: cricketPoints, secondary: hits };
+    }
     if (config.entry === "darts") {
       var points = value.reduce(function (sum, dart) {
         return sum + (filled(dart) ? dart : 0);
@@ -160,7 +171,23 @@
     return "0";
   }
 
-  function inputLabel(value) {
+  function cricketDartLabel(code, index) {
+    if (!filled(code) || code === 0) return "Miss";
+    var target = config.targets[index];
+    if (target === "Bull") return code === 2 ? "50" : "25";
+    if (code === 2) return "D" + target;
+    if (code === 3) return "T" + target;
+    return String(target);
+  }
+
+  function inputLabel(value, index) {
+    if (IS_CRICKET) {
+      return value
+        .map(function (dart) {
+          return cricketDartLabel(dart, index);
+        })
+        .join(" · ");
+    }
     if (config.entry === "darts") {
       var labels = value
         .filter(filled)
@@ -185,6 +212,59 @@
       pending = dartsForInput();
     }
     return pending;
+  }
+
+  function addCricketDart(code) {
+    if (isBusted()) return;
+    var darts = ensurePendingDarts();
+    for (var i = 0; i < 3; i += 1) {
+      if (!filled(darts[i])) {
+        darts[i] = code;
+        renderInput();
+        return;
+      }
+    }
+  }
+
+  function buildDartSlots(current, locked) {
+    var slots = document.createElement("div");
+    slots.className = "dart-slots";
+
+    for (var i = 0; i < 3; i += 1) {
+      (function (dartIndex) {
+        var value = current[dartIndex];
+        var hasValue = filled(value);
+        var slot = document.createElement("button");
+        slot.type = "button";
+        slot.className = "dart-slot" + (hasValue ? " is-filled" : "");
+        slot.disabled = !hasValue || locked;
+        var option = hasValue && !IS_CRICKET ? optionFor(value) : null;
+        var text = hasValue
+          ? IS_CRICKET
+            ? cricketDartLabel(value, cursor)
+            : option
+              ? option.short
+              : "—"
+          : "—";
+        slot.innerHTML =
+          '<span class="slot-index">' +
+          (IS_CRICKET ? String(dartIndex + 1) : "D" + (dartIndex + 1)) +
+          '</span> <span class="slot-value">' +
+          text +
+          "</span>" +
+          (hasValue ? '<span class="sr-only">, clear dart</span>' : "");
+        if (hasValue && !locked) {
+          slot.addEventListener("click", function () {
+            var darts = ensurePendingDarts();
+            darts[dartIndex] = null;
+            renderInput();
+          });
+        }
+        slots.appendChild(slot);
+      })(i);
+    }
+
+    return slots;
   }
 
   function renderDots() {
@@ -253,35 +333,7 @@
     var full = current.every(filled);
     var locked = isBusted();
 
-    var slots = document.createElement("div");
-    slots.className = "dart-slots";
-
-    for (var i = 0; i < 3; i += 1) {
-      (function (dartIndex) {
-        var value = current[dartIndex];
-        var hasValue = filled(value);
-        var slot = document.createElement("button");
-        slot.type = "button";
-        slot.className = "dart-slot" + (hasValue ? " is-filled" : "");
-        slot.disabled = !hasValue || locked;
-        var option = hasValue ? optionFor(value) : null;
-        slot.innerHTML =
-          '<span class="slot-index">D' +
-          (dartIndex + 1) +
-          '</span> <span class="slot-value">' +
-          (option ? option.short : "—") +
-          "</span>" +
-          (hasValue ? '<span class="sr-only">, clear dart</span>' : "");
-        if (hasValue && !locked) {
-          slot.addEventListener("click", function () {
-            var darts = ensurePendingDarts();
-            darts[dartIndex] = null;
-            renderInput();
-          });
-        }
-        slots.appendChild(slot);
-      })(i);
-    }
+    var slots = buildDartSlots(current, locked);
 
     var lastFilled = -1;
     for (var j = 2; j >= 0; j -= 1) {
@@ -326,6 +378,68 @@
     area.appendChild(choices);
   }
 
+  function renderCricket() {
+    var area = $("input-area");
+    area.innerHTML = "";
+
+    var current = dartsForInput();
+    var full = current.every(filled);
+    var locked = isBusted();
+    var isBull = config.targets[cursor] === "Bull";
+
+    area.appendChild(buildDartSlots(current, locked));
+
+    // One row per round: D on the left, the target in the middle, T on the
+    // right. The bull has no treble, so its row is D (50) · B (25) and the
+    // third cell is left blank to keep the layout steady.
+    var keys = isBull
+      ? [
+          { label: "D", code: 2 },
+          { label: "B", code: 1 },
+          null,
+        ]
+      : [
+          { label: "D", code: 2 },
+          { label: String(config.targets[cursor]), code: 1, middle: true },
+          { label: "T", code: 3 },
+        ];
+
+    var pad = document.createElement("div");
+    pad.className = "cricket-pad";
+
+    keys.forEach(function (key) {
+      if (!key) {
+        var blank = document.createElement("span");
+        blank.className = "cricket-key is-blank";
+        blank.setAttribute("aria-hidden", "true");
+        pad.appendChild(blank);
+        return;
+      }
+
+      var points = pointsFor(cursor, key.code);
+      var button = document.createElement("button");
+      button.type = "button";
+      button.className = "cricket-key" + (key.middle ? " is-middle" : "");
+      button.disabled = full || locked;
+      button.setAttribute(
+        "aria-label",
+        key.label + ", scores " + points + " points, fills the next dart",
+      );
+      button.innerHTML =
+        '<span class="ck-label">' +
+        key.label +
+        '</span><span class="ck-points">' +
+        points +
+        " pts</span>";
+      button.addEventListener("click", function () {
+        addCricketDart(key.code);
+      });
+      pad.appendChild(button);
+    });
+
+    area.appendChild(pad);
+  }
+
   function renderInput() {
     renderDots();
 
@@ -347,12 +461,20 @@
       if (IS_BOBS) {
         var hit = pointsFor(cursor, 1);
         meta.textContent = sizesMessage(hit);
+      } else if (IS_CRICKET) {
+        var roundMax = 0;
+        Object.keys(config.pointsByVisit[cursor] || {}).forEach(function (key) {
+          var value = config.pointsByVisit[cursor][key];
+          if (typeof value === "number" && value > roundMax) roundMax = value;
+        });
+        meta.textContent = roundMax * 3 + " pts available this round";
       } else if (config.maxPoints) {
         meta.textContent = config.maxPoints + " pts available";
       }
     }
 
-    if (config.entry === "darts") renderDarts();
+    if (IS_CRICKET) renderCricket();
+    else if (config.entry === "darts") renderDarts();
     else renderChoices();
 
     var record = $("record-btn");
@@ -373,7 +495,7 @@
               : null;
       }
       if (filled(value)) {
-        var label = inputLabel(value);
+        var label = inputLabel(value, cursor);
         var score = visitScore(value, cursor);
         var suffix = " · " + signed(score.points) + " pts";
         if (
@@ -387,6 +509,11 @@
         preview.textContent = label + suffix;
       } else if (isBusted()) {
         preview.textContent = "Bust — save this attempt.";
+      } else if (IS_CRICKET) {
+        preview.textContent =
+          config.targets[cursor] === "Bull"
+            ? "Tap D (50) or B (25) for each dart, then press Enter."
+            : "Tap D, the target or T for each dart, then press Enter.";
       } else if (config.entry === "darts") {
         preview.textContent = "Pick darts, or press Enter for Miss · Miss · Miss.";
       } else {
@@ -445,7 +572,7 @@
         '<span class="vl-target">' +
         (config.targets[i] || "V" + (i + 1)) +
         '</span><span class="vl-input">' +
-        inputLabel(value) +
+        inputLabel(value, i) +
         '</span><span class="vl-points ' +
         (score.points < 0 ? "is-negative" : "") +
         '">' +
@@ -815,6 +942,11 @@
       } else {
         undo();
       }
+    } else if (IS_CRICKET && /^[dt]$/i.test(event.key)) {
+      event.preventDefault();
+      var cricketCode = event.key.toLowerCase() === "d" ? 2 : 3;
+      if (cricketCode === 3 && config.targets[cursor] === "Bull") return;
+      addCricketDart(cricketCode);
     } else if (/^[1-9]$/.test(event.key) && config.entry !== "darts") {
       var index = Number(event.key) - 1;
       if (index < config.choices.length) {
