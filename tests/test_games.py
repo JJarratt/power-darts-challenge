@@ -233,6 +233,7 @@ def test_bullseye_count_up_scoring():
     game = GAME_BY_SLUG["bullseye-count-up"]
     assert game.open_ended
     assert game.scoring == "bullseye"
+    assert game.category == "Bulls"
     assert [option["value"] for option in game.dart_options] == [0, 25, 50]
 
     # An immediate bust scores nothing.
