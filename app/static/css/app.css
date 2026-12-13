@@ -757,6 +757,28 @@ small {
   color: var(--muted);
   font-size: 0.75rem;
 }
+/* -- Profile ------------------------------------------------------------- */
+.profile-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.profile-grid .stat-wide {
+  grid-column: 1 / -1;
+}
+.username-form {
+  align-items: center;
+}
+.username-form .field {
+  flex: 1 1 auto;
+}
+.profile-email {
+  display: block;
+  padding: 0.7rem 0.85rem;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: rgb(var(--surface-rgb) / 0.7);
+  font-size: 0.95rem;
+  overflow-wrap: anywhere;
+}
 .stat-neon .stat-value {
   background: var(--neon);
   -webkit-background-clip: text;
