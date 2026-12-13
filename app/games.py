@@ -563,28 +563,30 @@ BOBS_27 = _bobs27_definition()
 def _cricket_count_up_definition() -> Game:
     # Darts are stored as multiplier codes: 0 miss, 1 single, 2 double, 3
     # treble. The bull has no treble, so only 1 (25) and 2 (50) are valid there.
+    # Scoring is in marks: single 1, double 2, treble 3 (bull: B=1, D=2).
     points_by_visit = tuple(
-        {0: 0, 1: value, 2: value * 2, 3: value * 3}
-        for value in (20, 19, 18, 17, 16, 15)
-    ) + ({0: 0, 1: 25, 2: 50},)
+        {0: 0, 1: 1, 2: 2, 3: 3} for _ in range(6)
+    ) + ({0: 0, 1: 1, 2: 2},)
     return Game(
         slug="cricket-count-up",
         name="Cricket Count Up",
         order=102,
-        max_points=1095,
+        max_points=60,
         secondary_label="Hits",
         max_secondary=21,
         entry="darts",
         kind="bonus",
         category="Scoring",
+        score_unit="marks",
         tagline="Three darts at each cricket number, from 20 down to the bull.",
         rules=(
             "Seven rounds of three darts, one target per round: 20, 19, 18, 17, "
-            "16, 15 and finally the bull. Only darts in the round's target score: "
-            "a single counts its face value, a double twice that and a treble "
-            "three times. The outer bull scores 25 and the inner bull 50. Darts "
-            "outside the active target score zero with no penalty. A perfect "
-            "game scores 1,095."
+            "16, 15 and finally the bull. Only darts in the round's target score "
+            "marks: a single is one mark, a double two marks and a treble three. "
+            "The outer bull (B) is one mark and the inner bull (D) is two marks. "
+            "Darts outside the active target score no marks and carry no penalty. "
+            "A perfect game is 60 marks: nine in each of the first six rounds, "
+            "six on the bull."
         ),
         dart_options=(
             {"value": 0, "label": "Miss", "short": "Miss"},
