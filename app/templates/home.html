@@ -22,7 +22,7 @@
       <span class="muted">All challenge weeks can be played today.</span>
     {% else %}
       <strong>Play Week {{ gate.week }} first.</strong>
-      <span class="muted">Saving a completed attempt at {{ gate.game.name }} today unlocks every challenge week.</span>
+      <span class="muted">Saving a completed attempt at {{ gate.game.name }} today unlocks every challenge game.</span>
     {% endif %}
   </div>
   <a class="btn {{ 'btn-primary' if not gate.unlocked else 'btn-ghost' }} btn-sm"
