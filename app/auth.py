@@ -18,7 +18,15 @@ from .forms import (
     ResetChallengeForm,
     SetPasswordForm,
 )
-from .models import DartSet, Invite, LoginAttempt, PlaySession, User, utcnow
+from .models import (
+    DartSet,
+    Invite,
+    LoginAttempt,
+    PlaySession,
+    User,
+    username_taken,
+    utcnow,
+)
 from .themes import THEME_BY_SLUG
 
 bp = Blueprint("auth", __name__)
@@ -157,7 +165,7 @@ def accept_invite(token: str):
 
         if User.query.filter_by(email=email).first():
             form.email.errors.append("An account with that email already exists.")
-        elif User.query.filter_by(username=username).first():
+        elif username_taken(username):
             form.username.errors.append("That username is taken.")
         else:
             now = utcnow()
@@ -250,11 +258,7 @@ def change_username():
 
     # Uniqueness is case-insensitive (so nobody can claim a capitalisation of
     # someone else's name), but changing only your own capitalisation is fine.
-    clash = User.query.filter(
-        db.func.lower(User.username) == name.lower(),
-        User.id != current_user.id,
-    ).first()
-    if clash:
+    if username_taken(name, exclude_id=current_user.id):
         flash("That username is taken.", "error")
         return redirect(url_for("auth.change_password") + "#profile")
 
