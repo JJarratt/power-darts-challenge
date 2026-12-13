@@ -240,6 +240,35 @@ def change_password():
     )
 
 
+@bp.post("/account/username")
+@login_required
+def change_username():
+    name = (request.form.get("username") or "").strip()
+    if not 3 <= len(name) <= 80:
+        flash("Username must be between 3 and 80 characters.", "error")
+        return redirect(url_for("auth.change_password") + "#profile")
+
+    # Uniqueness is case-insensitive (so nobody can claim a capitalisation of
+    # someone else's name), but changing only your own capitalisation is fine.
+    clash = User.query.filter(
+        db.func.lower(User.username) == name.lower(),
+        User.id != current_user.id,
+    ).first()
+    if clash:
+        flash("That username is taken.", "error")
+        return redirect(url_for("auth.change_password") + "#profile")
+
+    current_user.username = name
+    try:
+        db.session.commit()
+    except IntegrityError:
+        db.session.rollback()
+        flash("That username is taken.", "error")
+        return redirect(url_for("auth.change_password") + "#profile")
+    flash("Username updated.", "success")
+    return redirect(url_for("auth.change_password") + "#profile")
+
+
 @bp.post("/account/theme")
 @login_required
 def set_theme():
