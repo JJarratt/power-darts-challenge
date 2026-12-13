@@ -75,7 +75,7 @@
     </td>
     <td data-label="Points" class="cell-score {{ 'is-negative' if session.points < 0 }}">{{ session.points }}{% if game.max_points %}<small>/{{ game.max_points }}</small>{% endif %}</td>
     <td data-label="Results">{{ session.secondary|secondary(game) }}</td>
-    <td data-label="Darts">{{ game.darts_for_visits(session.visits)|num }}</td>
+    <td data-label="Darts">{{ (session.darts_thrown if session.darts_thrown is not none else game.darts_for_visits(session.visits))|num }}</td>
     {% if show_actions %}
       <td data-label="Actions" class="cell-actions">
         <form method="post" action="{{ url_for('main.delete_session', session_id=session.id) }}" data-confirm="Delete this attempt?">

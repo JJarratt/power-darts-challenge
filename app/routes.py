@@ -385,7 +385,9 @@ def progress():
         if dart_set
         else all_sessions
     )
-    snapshot = build_snapshot(current_user, selected, sessions=filtered_sessions)
+    snapshot = build_snapshot(
+        current_user, selected, sessions=filtered_sessions, include_series=True
+    )
     dart_options = (
         dart_set_options(all_sessions, current_user.dart_sets)
         if dart_tracking
