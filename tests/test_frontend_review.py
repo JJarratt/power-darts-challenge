@@ -46,6 +46,13 @@ def test_saved_attempts_have_no_edit_affordance():
     assert '"preserve"' not in (ROOT / "app/static/js/play.js").read_text()
 
 
+def test_gate_copy_is_phase_aware():
+    home = (ROOT / "app/templates/home.html").read_text()
+    week = (ROOT / "app/templates/week.html").read_text()
+    assert "All challenge games in the current phase can be played today." in home
+    assert "The other challenge games in this phase unlock" in week
+
+
 def test_pending_save_is_dirty_until_success_allows_leave():
     assert "if (allowLeave) return false;\n    if (saving) return true;" in PLAY_JS
 
