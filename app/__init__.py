@@ -29,6 +29,7 @@ from .games import (
     phase_for_week,
     week_pairs,
 )
+from .themes import THEMES, resolve_theme
 
 
 @event.listens_for(Engine, "connect")
@@ -107,6 +108,11 @@ def _ensure_schema() -> None:
             "ALTER TABLE users ADD COLUMN dart_sets_enabled "
             "BOOLEAN NOT NULL DEFAULT 0"
         )
+    if "theme" not in user_columns:
+        statements.append(
+            "ALTER TABLE users ADD COLUMN theme "
+            "VARCHAR(20) NOT NULL DEFAULT 'dracula'"
+        )
 
     session_columns = {
         column["name"] for column in inspector.get_columns("play_sessions")
@@ -174,10 +180,19 @@ def ensure_seed_admin(app: Flask) -> None:
 def _register_context(app: Flask) -> None:
     @app.context_processor
     def inject_globals():
+        from flask_login import current_user
+
         from .models import utcnow
+
+        if current_user.is_authenticated:
+            current_theme = resolve_theme(current_user.theme)
+        else:
+            current_theme = resolve_theme(None)
 
         return {
             "now": utcnow(),
+            "current_theme": current_theme,
+            "themes": THEMES,
             "APP_NAME": app.config["APP_NAME"],
             "APP_SHORT_NAME": app.config["APP_SHORT_NAME"],
             "GAMES": GAMES,

@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import json
 from datetime import date
 
 from flask import (
     Blueprint,
+    Response,
     abort,
     current_app,
     flash,
@@ -37,6 +39,7 @@ from .stats import (
     game_stats,
     load_sessions,
 )
+from .themes import resolve_theme
 
 bp = Blueprint("main", __name__)
 
@@ -557,8 +560,35 @@ def service_worker():
 
 @bp.get("/manifest.webmanifest")
 def manifest():
-    return send_from_directory(
-        current_app.static_folder,
-        "manifest.webmanifest",
-        mimetype="application/manifest+json",
-    )
+    theme = resolve_theme(current_user.theme) if current_user.is_authenticated else resolve_theme(None)
+    data = {
+        "name": "Power Darts Challenge",
+        "short_name": "Power Darts",
+        "description": (
+            "A 24-week darts challenge: twelve routines, bonus games, and "
+            "your own scores to beat."
+        ),
+        "id": "/",
+        "start_url": "/",
+        "scope": "/",
+        "display": "standalone",
+        "display_override": ["standalone", "browser"],
+        "orientation": "any",
+        "background_color": theme.background_color,
+        "theme_color": theme.theme_color,
+        "lang": "en-GB",
+        "dir": "ltr",
+        "categories": ["sports", "health", "lifestyle"],
+        "icons": [
+            {"src": "/static/icons/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any"},
+            {"src": "/static/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"},
+            {"src": "/static/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"},
+            {"src": "/static/icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"},
+        ],
+        "shortcuts": [
+            {"name": "Current week", "short_name": "Challenge", "url": "/"},
+            {"name": "The program", "short_name": "Program", "url": "/program"},
+            {"name": "Progress", "short_name": "Progress", "url": "/progress"},
+        ],
+    }
+    return Response(json.dumps(data), mimetype="application/manifest+json")

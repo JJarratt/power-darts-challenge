@@ -1,0 +1,40 @@
+"""Available interface themes.
+
+A theme is a slug, a display label and the colours the browser chrome and
+PWA manifest should use. The actual palette lives in
+``app/static/css/app.css`` as a ``[data-theme="<slug>"]`` token block;
+adding a theme means adding one entry here plus one token block there.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+
+@dataclass(frozen=True)
+class Theme:
+    slug: str
+    label: str
+    description: str
+    theme_color: str
+    background_color: str
+    swatches: tuple[str, ...] = ()
+
+
+DRACULA = Theme(
+    slug="dracula",
+    label="Dracula",
+    description="Classic dark violet with neon vapour accents.",
+    theme_color="#282A36",
+    background_color="#282A36",
+    swatches=("#ff79c6", "#bd93f9", "#8be9fd"),
+)
+
+THEMES: tuple[Theme, ...] = (DRACULA,)
+THEME_BY_SLUG: dict[str, Theme] = {theme.slug: theme for theme in THEMES}
+DEFAULT_THEME = DRACULA.slug
+
+
+def resolve_theme(slug: str | None) -> Theme:
+    """Return the theme for a slug, falling back to the default."""
+    return THEME_BY_SLUG.get((slug or "").strip().lower(), DRACULA)
