@@ -73,6 +73,7 @@
   --red-soft: #ff9c9c;
   --red-pale: #ffd0d0;
 
+  --display: var(--purple);
   --neon: linear-gradient(90deg, var(--pink) 0%, var(--purple) 50%, var(--cyan) 100%);
   --sunset: linear-gradient(90deg, var(--orange) 0%, var(--pink) 100%);
   --panel: linear-gradient(180deg, rgb(var(--surface-2-rgb) / 0.5), rgb(var(--surface-rgb) / 0.92));
@@ -606,10 +607,7 @@ small {
   font-size: clamp(3.2rem, 11vw, 6.4rem);
   line-height: 0.86;
   letter-spacing: -0.03em;
-  background: var(--neon);
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
+  color: var(--display);
   text-shadow: 0 0 22px rgb(var(--purple-rgb) / 0.35);
   margin: 0;
 }
@@ -651,10 +649,7 @@ small {
   font-size: clamp(2.8rem, 10vw, 5.4rem);
   line-height: 0.9;
   letter-spacing: -0.02em;
-  background: var(--neon);
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
+  color: var(--display);
   text-shadow: 0 0 20px rgb(var(--pink-rgb) / 0.35);
 }
 .score-sm {
@@ -739,10 +734,7 @@ small {
   font-size: 0.75rem;
 }
 .stat-neon .stat-value {
-  background: var(--neon);
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
+  color: var(--display);
 }
 .stat-green .stat-value {
   color: var(--green);
@@ -955,10 +947,7 @@ small {
   font-style: italic;
   font-size: 1.5rem;
   line-height: 1;
-  background: var(--neon);
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
+  color: var(--display);
 }
 .week-tile-cycle {
   font-family: var(--font-mono);
@@ -1412,10 +1401,7 @@ table.table {
   font-size: clamp(3.5rem, 14vw, 6.5rem);
   letter-spacing: 0.02em;
   line-height: 1;
-  background: var(--neon);
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
+  color: var(--display);
   text-shadow: 0 0 22px rgb(var(--cyan-rgb) / 0.4);
 }
 
@@ -1652,10 +1638,7 @@ table.table {
   font-size: clamp(3.4rem, 13vw, 6rem);
   line-height: 0.85;
   letter-spacing: -0.03em;
-  background: var(--neon);
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
+  color: var(--display);
   text-shadow: 0 0 22px rgb(var(--pink-rgb) / 0.4);
 }
 .live-score small {
@@ -1999,10 +1982,7 @@ details.disclosure[open] summary {
   font-weight: 900;
   font-style: italic;
   font-size: 1.2rem;
-  background: var(--neon);
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
+  color: var(--display);
 }
 .rules-list h3 {
   margin: 0 0 0.2rem;
@@ -2089,10 +2069,7 @@ details.disclosure[open] summary {
   font-style: italic;
   font-weight: 900;
   font-size: 1.4rem;
-  background: var(--neon);
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
+  color: var(--display);
 }
 .game-card-actions {
   margin-top: 0.45rem;
@@ -2136,9 +2113,7 @@ details.disclosure[open] summary {
   position: relative;
 }
 .live-score.is-negative {
-  background: linear-gradient(90deg, var(--red), var(--orange));
-  -webkit-background-clip: text;
-  background-clip: text;
+  color: var(--red);
   text-shadow: 0 0 22px rgb(var(--red-rgb) / 0.5);
 }
 .live-score.is-busted {
