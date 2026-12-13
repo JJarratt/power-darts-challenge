@@ -193,7 +193,7 @@ def test_registry_contract_for_every_game():
         assert game.visits > 0
         assert game.darts_per_visit > 0
         assert game.entry in {"count", "finish", "darts"}
-        assert game.scoring in {"standard", "bobs27", "cricket"}
+        assert game.scoring in {"standard", "bobs27", "cricket", "bullseye"}
         assert game.secondary_label
         if game.entry == "darts":
             assert game.dart_options
@@ -208,10 +208,40 @@ def test_registry_contract_for_every_game():
 
 
 def test_bonus_games_are_registered():
-    assert [game.slug for game in BONUS_GAMES] == ["bobs-27", "cricket-count-up"]
-    for slug in ("bobs-27", "cricket-count-up"):
+    assert [game.slug for game in BONUS_GAMES] == [
+        "bobs-27",
+        "cricket-count-up",
+        "bullseye-count-up",
+    ]
+    for slug in ("bobs-27", "cricket-count-up", "bullseye-count-up"):
         assert GAME_BY_SLUG[slug].is_bonus
         assert GAME_BY_SLUG[slug].slug not in PROGRAM_SEQUENCE
+
+
+def test_bullseye_count_up_scoring():
+    game = GAME_BY_SLUG["bullseye-count-up"]
+    assert game.open_ended
+    assert game.scoring == "bullseye"
+    assert [option["value"] for option in game.dart_options] == [0, 25, 50]
+
+    # An immediate bust scores nothing.
+    assert score_visits(game, [[0, 0, 0]]) == (0, 0)
+    # A single 25 keeps the game alive, then the busting round ends it.
+    assert score_visits(game, [[25, 0, 0], [0, 0, 0]]) == (25, 0)
+    # Bulls score 50 and count as the secondary stat.
+    assert score_visits(game, [[50, 25, 0], [50, 50, 0], [0, 0, 0]]) == (175, 3)
+
+    # Darts thrown counts every dart, including the busting round.
+    assert game.darts_for_visits([[50, 0, 0], [0, 0, 0]]) == 6
+
+    with pytest.raises(ValueError):
+        score_visits(game, [[25, 0, 0]])  # never busted
+    with pytest.raises(ValueError):
+        score_visits(game, [[0, 0, 0], [25, 0, 0]])  # rounds after the bust
+    with pytest.raises(ValueError):
+        score_visits(game, [[10, 0, 0], [0, 0, 0]])  # invalid dart value
+    with pytest.raises(ValueError):
+        score_visits(game, [[25, 0], [0, 0, 0]])  # wrong dart count
 
 
 def test_cricket_count_up_scoring():

@@ -30,11 +30,24 @@
   var START = config.startPoints || 0;
   var IS_BOBS = config.scoring === "bobs27";
   var IS_CRICKET = config.pad === "cricket";
+  var OPEN = !!config.openEnded;
   var MISS_VALUE = 0;
   if (config.dartOptions && config.dartOptions.length) {
     config.dartOptions.forEach(function (option) {
       if (option.value === 0) MISS_VALUE = 0;
     });
+  }
+  // Dart games normally count darts matching the bonus dart as the secondary
+  // stat. Open-ended bull practice scores 25 and 50, so only bulls (the
+  // highest dart value) count.
+  var SECONDARY_VALUE = config.bonusDartValue;
+  if (OPEN && config.dartOptions && config.dartOptions.length) {
+    SECONDARY_VALUE = Math.max.apply(
+      null,
+      config.dartOptions.map(function (option) {
+        return option.value;
+      }),
+    );
   }
   var initialVisits = new Array(TOTAL).fill(null);
   initial.slice(0, TOTAL).forEach(function (value, index) {
@@ -105,7 +118,7 @@
         });
       if (allBonus) points += config.bonusPoints;
       var secondary = value.filter(function (dart) {
-        return dart === config.bonusDartValue;
+        return dart === SECONDARY_VALUE;
       }).length;
       return { points: points, secondary: secondary };
     }
@@ -128,14 +141,40 @@
   }
 
   function bustIndex() {
+    if (OPEN) {
+      for (var i = 0; i < TOTAL; i += 1) {
+        if (!filled(visits[i])) break;
+        if (isMissRound(visits[i])) return i;
+      }
+      return -1;
+    }
     if (!IS_BOBS || isNegativeVariant()) return -1;
     var total = START;
-    for (var i = 0; i < TOTAL; i += 1) {
-      if (!filled(visits[i])) break;
-      total += visitScore(visits[i], i).points;
-      if (total <= 0) return i;
+    for (var j = 0; j < TOTAL; j += 1) {
+      if (!filled(visits[j])) break;
+      total += visitScore(visits[j], j).points;
+      if (total <= 0) return j;
     }
     return -1;
+  }
+
+  function isMissRound(value) {
+    return (
+      Array.isArray(value) &&
+      value.length === 3 &&
+      value.every(function (dart) {
+        return filled(dart) && dart === 0;
+      })
+    );
+  }
+
+  function filledPrefix() {
+    var count = 0;
+    for (var i = 0; i < TOTAL; i += 1) {
+      if (!filled(visits[i])) break;
+      count += 1;
+    }
+    return count;
   }
 
   function isBusted() {
@@ -143,6 +182,7 @@
   }
 
   function isComplete() {
+    if (OPEN) return isBusted();
     if (isBusted()) return true;
     for (var i = 0; i < TOTAL; i += 1) {
       if (!filled(visits[i])) return false;
@@ -278,13 +318,21 @@
     var wrap = $("visit-dots");
     if (!wrap) return;
     wrap.innerHTML = "";
-    for (var i = 0; i < TOTAL; i += 1) {
+    var shown = TOTAL;
+    if (OPEN) {
+      shown = Math.min(
+        TOTAL,
+        Math.max(cursor + 1, filledPrefix() + (isBusted() ? 0 : 1)),
+      );
+    }
+    for (var i = 0; i < shown; i += 1) {
       var dot = document.createElement("button");
       dot.type = "button";
       dot.className = "visit-dot";
       if (filled(visits[i])) dot.classList.add("is-done");
       if (i === cursor) dot.classList.add("is-current");
       dot.setAttribute("aria-label", config.visitNoun + " " + (i + 1));
+      if (OPEN) dot.setAttribute("aria-disabled", "true");
       dot.dataset.index = String(i);
       wrap.appendChild(dot);
     }
@@ -460,12 +508,13 @@
 
     var step = $("visit-step");
     if (step) {
-      step.textContent =
-        config.visitNoun +
-        " " +
-        Math.min(cursor + 1, TOTAL) +
-        " of " +
-        TOTAL;
+      step.textContent = OPEN
+        ? config.visitNoun + " " + (cursor + 1)
+        : config.visitNoun +
+          " " +
+          Math.min(cursor + 1, TOTAL) +
+          " of " +
+          TOTAL;
     }
 
     var meta = $("target-meta");
@@ -481,6 +530,10 @@
         });
         meta.textContent =
           roundMax * 3 + scoreUnitSuffix(roundMax * 3) + " available this round";
+      } else if (OPEN) {
+        meta.textContent = isBusted()
+          ? "Game over"
+          : "Keep hitting to continue";
       } else if (config.maxPoints) {
         meta.textContent = config.maxPoints + " pts available";
       }
@@ -563,7 +616,7 @@
     var count = $("visit-count");
     if (count) {
       var done = visits.filter(filled).length;
-      count.textContent = done + "/" + TOTAL;
+      count.textContent = OPEN ? String(done) : done + "/" + TOTAL;
     }
     var save = $("save-btn");
     if (save) save.disabled = !isComplete() || saving;
@@ -615,7 +668,7 @@
   function recordVisit() {
     if (saving) return;
     if (isBusted()) {
-      window.pdcToast("Bust — save this attempt.");
+      window.pdcToast(OPEN ? "Game over — save your attempt." : "Bust — save this attempt.");
       var saveButton = $("save-btn");
       if (saveButton && !saveButton.disabled) saveButton.focus();
       return;
@@ -643,7 +696,7 @@
     if (isBusted()) {
       cursor = bustIndex();
       renderAll(true, delta);
-      window.pdcToast("Bust — your attempt ends here. Save it.");
+      window.pdcToast(OPEN ? "Game over — save your attempt." : "Bust — your attempt ends here. Save it.");
       var button = $("save-btn");
       if (button && !button.disabled) button.focus();
       return;
@@ -918,6 +971,7 @@
   document.addEventListener("click", function (event) {
     var dot = event.target.closest(".visit-dot");
     if (!dot) return;
+    if (OPEN) return;
     cursor = Number(dot.dataset.index);
     pending = null;
     renderInput();

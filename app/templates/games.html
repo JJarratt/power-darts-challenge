@@ -42,10 +42,10 @@
             {% if game.variants %}
               {% for variant in game.variants %}
                 {% set stats = entry.variant_stats[variant.key] %}
-                {{ pb_chip(stats.best_points, variant.label, '/' ~ game.max_points) }}
+                {{ pb_chip(stats.best_points, variant.label, '/' ~ game.max_points if game.max_points else None) }}
               {% endfor %}
             {% else %}
-              {{ pb_chip(entry.best_points, 'PB', '/' ~ game.max_points) }}
+              {{ pb_chip(entry.best_points, 'PB', '/' ~ game.max_points if game.max_points else None) }}
             {% endif %}
           </div>
           <div class="btn-row game-card-actions">

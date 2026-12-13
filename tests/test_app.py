@@ -329,6 +329,58 @@ def test_cricket_count_up_saves_in_bonus_mode(app, admin_client):
     assert bad.status_code == 400
 
 
+def test_bullseye_count_up_saves_in_bonus_mode(app, admin_client):
+    visits = [[25, 0, 0], [50, 50, 0], [0, 0, 0]]
+    response = admin_client.post(
+        "/api/sessions",
+        json={"mode": "bonus", "game_slug": "bullseye-count-up", "visits": visits},
+    )
+    assert response.status_code == 200, response.get_json()
+    payload = response.get_json()
+    assert payload["session"]["points"] == 125
+    assert payload["session"]["secondary"] == 2
+    assert payload["pb"]["is_pb"] is True
+    # An open-ended game has no maximum to show next to the PB.
+    assert payload["pb"]["max"] is None
+
+    with app.app_context():
+        user = User.query.filter_by(email="admin@test.local").one()
+        snapshot = build_snapshot(user)
+        bullseye = next(
+            item
+            for item in snapshot["bonus_games"]
+            if item["game"].slug == "bullseye-count-up"
+        )
+        assert bullseye["best_points"] == 125
+        assert bullseye["darts_thrown"] == 9
+
+    page = admin_client.get("/play/game/bullseye-count-up")
+    assert page.status_code == 200
+    assert b'data-game="bullseye-count-up"' in page.data
+    assert b'"openEnded": true' in page.data
+
+    # The attempt only ends on a round that misses every dart.
+    unfinished = admin_client.post(
+        "/api/sessions",
+        json={
+            "mode": "bonus",
+            "game_slug": "bullseye-count-up",
+            "visits": [[25, 0, 0]],
+        },
+    )
+    assert unfinished.status_code == 400
+    # Nothing can follow the busting round.
+    extra = admin_client.post(
+        "/api/sessions",
+        json={
+            "mode": "bonus",
+            "game_slug": "bullseye-count-up",
+            "visits": [[25, 0, 0], [0, 0, 0], [50, 0, 0]],
+        },
+    )
+    assert extra.status_code == 400
+
+
 def test_darts_thrown_counts_actual_darts():
     standard = GAME_BY_SLUG["double-trouble"]
     assert standard.darts_for_visits(_perfect(3)) == 60
