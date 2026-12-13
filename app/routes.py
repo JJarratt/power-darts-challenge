@@ -24,6 +24,7 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from .charts import line_chart
 from .cycles import (
+    current_week,
     ensure_cycle,
     gate_status,
     game_for_cycle_week,
@@ -31,7 +32,7 @@ from .cycles import (
     weekly_unlocked,
 )
 from .extensions import db
-from .games import ALL_GAMES, GAME_BY_SLUG, GAMES, WEEKS, Game
+from .games import ALL_GAMES, BONUS_GAMES, GAME_BY_SLUG, GAMES, WEEKS, Game
 from .models import ChallengeCycle, PlaySession
 from .stats import (
     build_snapshot,
@@ -41,6 +42,7 @@ from .stats import (
     filter_by_dart_set,
     game_stats,
     load_sessions,
+    week_summary,
 )
 from .themes import resolve_theme
 
@@ -101,7 +103,7 @@ def _dart_set_context() -> dict:
 @login_required
 def home():
     cycle = _cycle_for_request()
-    snapshot = build_snapshot(current_user, cycle)
+    snapshot = build_snapshot(current_user, cycle, include_comparison=False)
     active = snapshot["active"]
     game_stats_entry = _game_entry(snapshot, active["game"])
     gate = gate_status(current_user, cycle, snapshot["today"])
@@ -121,22 +123,28 @@ def week(week: int):
     if not 1 <= week <= WEEKS:
         abort(404)
     selected = _select_cycle(request.args.get("cycle", type=int))
-    snapshot = build_snapshot(current_user, selected)
-    summary = snapshot["weeks"][week - 1]
+    facts = load_sessions(
+        current_user.id, cycle_id=selected.id, week_index=week
+    )
+    summary = week_summary(selected, week, facts)
     game = summary["game"]
-    game_stats_entry = _game_entry(snapshot, game)
+    game_stats_entry = game_stats(
+        game, load_sessions(current_user.id, game_slug=game.slug)
+    )
     active_cycle = _cycle_for_request()
     is_active = selected.id == active_cycle.id
-    current = is_active and week == snapshot["current_week"]
+    today = date.today()
+    current = is_active and week == current_week(active_cycle, today)
+    snapshot = {"cycle": selected}
     phase_message = (
-        phase_locked_message(active_cycle, week, snapshot["today"])
+        phase_locked_message(active_cycle, week, today)
         if is_active
         else None
     )
     locked = bool(phase_message) or (
         is_active
         and not current
-        and not weekly_unlocked(current_user, active_cycle, snapshot["today"])
+        and not weekly_unlocked(current_user, active_cycle, today)
     )
     return render_template(
         "week.html",
@@ -161,29 +169,37 @@ def play(week: int):
     if not 1 <= week <= WEEKS:
         abort(404)
     cycle = _cycle_for_request()
-    snapshot = build_snapshot(current_user, cycle)
-    summary = snapshot["weeks"][week - 1]
+    today = date.today()
+    summary = week_summary(
+        cycle,
+        week,
+        load_sessions(
+            current_user.id, cycle_id=cycle.id, week_index=week
+        ),
+    )
     game = summary["game"]
 
-    phase_message = phase_locked_message(cycle, week, snapshot["today"])
+    phase_message = phase_locked_message(cycle, week, today)
     if phase_message:
         flash(phase_message, "info")
         return redirect(url_for("main.week", week=week, cycle=cycle.id))
 
-    if (
-        week != snapshot["current_week"]
-        and not weekly_unlocked(current_user, cycle, snapshot["today"])
+    if week != current_week(cycle, today) and not weekly_unlocked(
+        current_user, cycle, today
     ):
         flash("Play this week's challenge first to unlock the rest of today.", "info")
         return redirect(url_for("main.week", week=week, cycle=cycle.id))
 
-    game_stats_entry = _game_entry(snapshot, game)
+    game_stats_entry = game_stats(
+        game, load_sessions(current_user.id, game_slug=game.slug)
+    )
     return render_template(
         "play.html",
         mode="challenge",
         week=week,
         cycle=cycle,
         summary=summary,
+        snapshot={"cycle": cycle},
         game=game,
         game_stats=game_stats_entry,
         config=game.config(),
@@ -206,7 +222,6 @@ def play_game(slug: str):
         return redirect(url_for("main.program"))
 
     cycle = _cycle_for_request()
-    snapshot = build_snapshot(current_user, cycle)
 
     requested_variant = request.args.get("variant") or game.default_variant
     valid_variants = {item.key for item in game.variants}
@@ -216,13 +231,16 @@ def play_game(slug: str):
         else game.default_variant
     )
 
-    game_stats_entry = _game_entry(snapshot, game)
+    game_stats_entry = game_stats(
+        game, load_sessions(current_user.id, game_slug=game.slug)
+    )
     return render_template(
         "play.html",
         mode="bonus",
         week=None,
         cycle=cycle,
         summary=None,
+        snapshot={"cycle": cycle},
         game=game,
         game_stats=game_stats_entry,
         config=game.config(),
@@ -238,11 +256,13 @@ def play_game(slug: str):
 @login_required
 def games():
     cycle = _cycle_for_request()
-    snapshot = build_snapshot(current_user, cycle)
-    bonus_games = snapshot["bonus_games"]
+    bonus_facts = load_sessions(current_user.id, mode="bonus")
+    bonus_games = [
+        game_stats(game, bonus_facts) for game in BONUS_GAMES
+    ]
     return render_template(
         "games.html",
-        snapshot=snapshot,
+        snapshot={"cycle": cycle},
         bonus_games=bonus_games,
         bonus_attempts=sum(entry["attempts"] for entry in bonus_games),
         bonus_last_played=max(
@@ -321,7 +341,7 @@ def history():
     week_options = [
         (w, game_for_cycle_week(cycle_for_names, w).name) for w in range(1, WEEKS + 1)
     ]
-    snapshot = build_snapshot(current_user, active)
+    snapshot = build_snapshot(current_user, active, include_comparison=False)
     dart_options = (
         dart_set_options(snapshot["sessions"], current_user.dart_sets)
         if dart_tracking

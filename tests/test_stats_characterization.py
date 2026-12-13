@@ -12,7 +12,7 @@ from app.cycles import monday_of
 from app.extensions import db
 from app.games import PROGRAM_SEQUENCE
 from app.models import ChallengeCycle, PlaySession, User
-from app.stats import build_snapshot, dart_set_breakdown, dart_set_options
+from app.stats import build_snapshot, dart_set_breakdown, dart_set_options, load_sessions
 
 
 def _attempt(
@@ -191,6 +191,30 @@ def test_migration_backfills_darts_thrown(app):
         _ensure_schema()
 
         assert db.session.get(PlaySession, legacy_id).darts_thrown == 15
+
+
+def test_load_sessions_filters_narrow_queries(app):
+    user = _seed(app)
+    with app.app_context():
+        user = db.session.merge(user)
+        all_facts = load_sessions(user.id)
+        assert len(all_facts) == 10
+
+        bonus = load_sessions(user.id, mode="bonus")
+        assert len(bonus) == 5
+        assert {f.mode for f in bonus} == {"bonus"}
+
+        cricket = load_sessions(user.id, game_slug="cricket-count-up")
+        assert len(cricket) == 2
+        assert {f.game_slug for f in cricket} == {"cricket-count-up"}
+
+        cycle_id = next(f.cycle_id for f in all_facts if f.cycle_id)
+        in_cycle = load_sessions(user.id, cycle_id=cycle_id)
+        assert {f.cycle_id for f in in_cycle} == {cycle_id}
+
+        week_one = load_sessions(user.id, cycle_id=cycle_id, week_index=1)
+        assert week_one
+        assert {f.week_index for f in week_one} == {1}
 
 
 def test_snapshot_numbers_are_pinned(app):
