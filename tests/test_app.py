@@ -101,6 +101,36 @@ def test_manifest_uses_theme_colors(client, admin_client):
     assert logged_in["name"] == "Power Darts Challenge"
 
 
+def test_mvgreen_theme_applies_everywhere(app, admin_client):
+    from app.themes import THEMES, resolve_theme
+
+    assert [theme.slug for theme in THEMES] == ["dracula", "mvgreen"]
+    assert resolve_theme("mvgreen").label == "MVGreen"
+    assert resolve_theme("bogus").slug == "dracula"
+    assert resolve_theme(None).slug == "dracula"
+
+    saved = admin_client.post(
+        "/account/theme", data={"theme": "mvgreen"}, follow_redirects=True
+    )
+    assert b"Theme saved." in saved.data
+    with app.app_context():
+        assert User.query.filter_by(email="admin@test.local").one().theme == "mvgreen"
+
+    page = admin_client.get("/play/1")
+    assert b'data-theme="mvgreen"' in page.data
+    assert b'<meta name="theme-color" content="#080A08">' in page.data
+
+    manifest = admin_client.get("/manifest.webmanifest").get_json()
+    assert manifest["theme_color"] == "#080A08"
+    assert manifest["background_color"] == "#080A08"
+
+    account = admin_client.get("/account/password")
+    assert b'id="appearance"' in account.data
+    assert b"MVGreen" in account.data
+    assert b'value="mvgreen"' in account.data
+    assert b'value="dracula"' in account.data
+
+
 def test_save_session_scores_server_side(app, admin_client):
     payload = {"week": 1, "visits": _perfect(3)}
     response = admin_client.post("/api/sessions", json=payload)

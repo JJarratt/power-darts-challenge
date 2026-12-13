@@ -397,7 +397,7 @@
     area.appendChild(buildDartSlots(current, locked));
 
     // One row per round: D on the left, the target in the middle, T on the
-    // right. The bull has no treble, so its row is D (50) · B (25) and the
+    // right. The bull has no treble, so its row is D (2 marks) · B (1 mark) and the
     // third cell is left blank to keep the layout steady.
     var keys = isBull
       ? [

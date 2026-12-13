@@ -90,6 +90,32 @@
   --font-brand: "Monoton", "Orbitron", cursive;
 }
 
+/* -- MVGreen theme ------------------------------------------------------ */
+[data-theme="mvgreen"] {
+  --bg-rgb: 8 10 8;
+  --surface-rgb: 23 29 25;
+  --surface-2-rgb: 31 42 34;
+  --line-rgb: 43 56 48;
+  --text-rgb: 242 245 242;
+  --muted-rgb: 133 146 127;
+  --pink-rgb: 0 230 64;
+  --purple-rgb: 0 184 63;
+  --cyan-rgb: 183 245 0;
+  --green-rgb: 183 245 0;
+  --orange-rgb: 255 181 46;
+  --yellow-rgb: 183 245 0;
+  --red-rgb: 240 68 56;
+  --white-rgb: 242 245 242;
+  --black-rgb: 0 0 0;
+  --ink-rgb: 8 10 8;
+  --ink-strong-rgb: 5 6 5;
+
+  --muted-2: #a8bca9;
+  --white: #f2f5f2;
+  --red-soft: #ff9d94;
+  --red-pale: #ffe0db;
+}
+
 /* -- Base ---------------------------------------------------------------- */
 *,
 *::before,
@@ -1110,6 +1136,73 @@ table.table {
   margin: 0;
   padding: 0;
   list-style: none;
+}
+
+/* Theme chooser (Account settings) */
+.theme-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.7rem;
+  margin-bottom: 1rem;
+}
+.theme-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  padding: 0.7rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: rgb(var(--surface-rgb) / 0.5);
+  cursor: pointer;
+  transition: border-color 0.12s ease, box-shadow 0.12s ease;
+}
+.theme-card:hover {
+  border-color: var(--purple);
+}
+.theme-card input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+}
+.theme-card:has(input:checked) {
+  border-color: var(--cyan);
+  box-shadow: 0 0 0 1px rgb(var(--cyan-rgb) / 0.35), var(--glow-cyan);
+}
+.theme-card:has(input:focus-visible) {
+  outline: 2px solid var(--cyan);
+  outline-offset: 3px;
+}
+.theme-swatch {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  min-height: 52px;
+  padding: 0.65rem 0.75rem;
+  border: 1px solid rgb(var(--line-rgb) / 0.7);
+  border-radius: 10px;
+}
+.theme-card .sw-dot {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  box-shadow: 0 0 10px rgb(var(--black-rgb) / 0.35);
+}
+.theme-name {
+  font-family: var(--font-display);
+  font-size: 0.95rem;
+  letter-spacing: 0.04em;
+}
+.theme-desc {
+  font-size: 0.78rem;
+  line-height: 1.45;
+  color: var(--muted);
+}
+@media (max-width: 640px) {
+  .theme-grid {
+    grid-template-columns: 1fr;
+  }
 }
 .dart-set-item {
   display: flex;
