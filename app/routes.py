@@ -19,6 +19,8 @@ from flask import (
     url_for,
 )
 from flask_login import current_user, login_required
+from sqlalchemy import text
+from sqlalchemy.exc import SQLAlchemyError
 
 from .charts import line_chart
 from .cycles import (
@@ -503,6 +505,10 @@ def about():
 
 @bp.get("/healthz")
 def healthz():
+    try:
+        db.session.execute(text("SELECT 1"))
+    except SQLAlchemyError:
+        return jsonify(status="error"), 503
     return jsonify(status="ok")
 
 
