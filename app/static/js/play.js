@@ -452,7 +452,11 @@
     renderDots();
 
     var target = $("target");
-    if (target) target.textContent = config.targets[cursor] || config.name;
+    if (target) {
+      var targetText = config.targets[cursor] || config.name;
+      target.textContent = targetText;
+      target.dataset.text = targetText;
+    }
 
     var step = $("visit-step");
     if (step) {
@@ -542,6 +546,7 @@
     if (live) {
       var max = config.maxPoints ? "<small>/" + config.maxPoints + "</small>" : "";
       live.innerHTML = String(total.points) + max;
+      live.dataset.text = String(total.points);
       live.classList.toggle("is-negative", total.points < 0);
       live.classList.toggle("is-busted", IS_BOBS && total.points <= 0);
       if (bump) {

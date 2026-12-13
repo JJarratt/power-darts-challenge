@@ -607,12 +607,25 @@ small {
   font-size: clamp(3.2rem, 11vw, 6.4rem);
   line-height: 0.86;
   letter-spacing: -0.03em;
+  position: relative;
+  color: var(--display);
+  text-shadow: 0 0 22px rgb(var(--purple-rgb) / 0.35);
+  margin: 0;
+}
+.hero-week::after {
+  content: attr(data-text);
+  position: absolute;
+  left: -0.2em;
+  right: -0.2em;
+  top: 0;
+  bottom: 0;
+  padding-left: 0.2em;
+  white-space: nowrap;
   background: var(--neon);
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
-  text-shadow: 0 0 22px rgb(var(--purple-rgb) / 0.35);
-  margin: 0;
+  pointer-events: none;
 }
 .hero-week small {
   font-size: 0.26em;
@@ -652,11 +665,24 @@ small {
   font-size: clamp(2.8rem, 10vw, 5.4rem);
   line-height: 0.9;
   letter-spacing: -0.02em;
+  position: relative;
+  color: var(--display);
+  text-shadow: 0 0 20px rgb(var(--pink-rgb) / 0.35);
+}
+.score::after {
+  content: attr(data-text);
+  position: absolute;
+  left: -0.2em;
+  right: -0.2em;
+  top: 0;
+  bottom: 0;
+  padding-left: 0.2em;
+  white-space: nowrap;
   background: var(--neon);
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
-  text-shadow: 0 0 20px rgb(var(--pink-rgb) / 0.35);
+  pointer-events: none;
 }
 .score-sm {
   font-size: clamp(2rem, 6vw, 3.2rem);
@@ -1410,11 +1436,20 @@ table.table {
   font-size: clamp(3.5rem, 14vw, 6.5rem);
   letter-spacing: 0.02em;
   line-height: 1;
+  position: relative;
+  color: var(--display);
+  text-shadow: 0 0 22px rgb(var(--cyan-rgb) / 0.4);
+}
+.target::after {
+  content: attr(data-text);
+  position: absolute;
+  inset: 0 -0.2em;
+  white-space: nowrap;
   background: var(--neon);
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
-  text-shadow: 0 0 22px rgb(var(--cyan-rgb) / 0.4);
+  pointer-events: none;
 }
 
 .choice-grid {
@@ -1650,11 +1685,24 @@ table.table {
   font-size: clamp(3.4rem, 13vw, 6rem);
   line-height: 0.85;
   letter-spacing: -0.03em;
+  position: relative;
+  color: var(--display);
+  text-shadow: 0 0 22px rgb(var(--pink-rgb) / 0.4);
+}
+.live-score::after {
+  content: attr(data-text);
+  position: absolute;
+  left: -0.2em;
+  right: -0.2em;
+  top: 0;
+  bottom: 0;
+  padding-left: 0.2em;
+  white-space: nowrap;
   background: var(--neon);
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
-  text-shadow: 0 0 22px rgb(var(--pink-rgb) / 0.4);
+  pointer-events: none;
 }
 .live-score small {
   font-size: 0.26em;
@@ -2130,6 +2178,10 @@ details.disclosure[open] summary {
 .live-score.is-negative {
   color: var(--red);
   text-shadow: 0 0 22px rgb(var(--red-rgb) / 0.5);
+}
+.live-score.is-negative::after,
+.live-score.is-busted::after {
+  content: none;
 }
 .live-score.is-busted {
   color: var(--red);
