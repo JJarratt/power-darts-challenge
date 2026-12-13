@@ -1,5 +1,5 @@
 /* =========================================================================
-   Power Darts Challenge — Dracula Classic + vaporwave accents
+   Power Darts Challenge — Purple Dracula + vaporwave accents
    ========================================================================= */
 
 /* -- Self-hosted fonts --------------------------------------------------- */
@@ -92,7 +92,7 @@
   --font-brand: "Monoton", "Orbitron", cursive;
 }
 
-/* -- MVGreen theme ------------------------------------------------------ */
+/* -- Green Machine theme ---------------------------------------------------- */
 [data-theme="mvgreen"] {
   --bg-rgb: 8 10 8;
   --surface-rgb: 23 29 25;

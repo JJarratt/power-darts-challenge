@@ -7,7 +7,7 @@ just want to score.
 [![tests](https://github.com/JJarratt/power-darts-challenge/actions/workflows/tests.yml/badge.svg)](https://github.com/JJarratt/power-darts-challenge/actions/workflows/tests.yml)
 [![licence: AGPL-3.0](https://img.shields.io/badge/licence-AGPL--3.0-2ea44f.svg)](LICENSE)
 
-![The challenge home screen in Dracula](docs/images/home-dracula.png)
+![The challenge home screen in Purple Dracula](docs/images/home-dracula.png)
 
 ## What it is
 
@@ -54,7 +54,7 @@ reset archives the old cycle and keeps every attempt for all-time stats.
 
 ## Bonus games
 
-![The Bonus Games page in MVGreen](docs/images/bonus-mvgreen.png)
+![The Bonus Games page in Green Machine](docs/images/bonus-mvgreen.png)
 
 The **Bonus Games** tab is free practice. Challenge routines only count through
 their week, so the daily gate can't be bypassed; bonus attempts build their own
@@ -74,7 +74,7 @@ bull scores 25 and the inner 50, and any scoring dart keeps you going; the first
 round where all three miss ends the attempt. There's no upper limit, so the only
 way to finish is to bust.
 
-![Cricket Count Up in MVGreen](docs/images/cricket-mvgreen.png)
+![Cricket Count Up in Green Machine](docs/images/cricket-mvgreen.png)
 
 Scores are always recomputed on the server from the raw darts, so the live pad
 is only a preview. The scoring engine is pure Python, with no Flask or database
@@ -175,13 +175,13 @@ Caddy handles certificates automatically. With nginx, forward `Host`,
 
 ## Themes
 
-![Dracula, MVGreen and Blue Steeltip, left to right](docs/images/themes.png)
+![Purple Dracula, Green Machine and Blue Steeltip, left to right](docs/images/themes.png)
 
 Every account picks its own theme in **Account settings → Appearance**, and it
-follows you across devices. **Dracula** is the default dark violet; **MVGreen**
-is a charcoal theme built on greens and acid lime; **Blue Steeltip** is the
-light one, in navy and steel blue. The browser chrome and installed PWA
-colours follow too. Anonymous pages use Dracula.
+follows you across devices. **Purple Dracula** is the default dark violet;
+**Green Machine** is a charcoal theme built on greens and acid lime; **Blue
+Steeltip** is the light one, in navy and steel blue. The browser chrome and
+installed PWA colours follow too. Anonymous pages use Purple Dracula.
 
 Themes are token blocks: one registry entry in `app/themes.py` and one
 `[data-theme]` block in `app/static/css/app.css`.

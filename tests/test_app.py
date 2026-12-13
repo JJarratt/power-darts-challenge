@@ -105,7 +105,8 @@ def test_mvgreen_theme_applies_everywhere(app, admin_client):
     from app.themes import THEMES, resolve_theme
 
     assert [theme.slug for theme in THEMES] == ["dracula", "mvgreen", "steel"]
-    assert resolve_theme("mvgreen").label == "MVGreen"
+    assert resolve_theme("dracula").label == "Purple Dracula"
+    assert resolve_theme("mvgreen").label == "Green Machine"
     assert resolve_theme("bogus").slug == "dracula"
     assert resolve_theme(None).slug == "dracula"
 
@@ -126,7 +127,7 @@ def test_mvgreen_theme_applies_everywhere(app, admin_client):
 
     account = admin_client.get("/account/password")
     assert b'id="appearance"' in account.data
-    assert b"MVGreen" in account.data
+    assert b"Green Machine" in account.data
     assert b'value="mvgreen"' in account.data
     assert b'value="dracula"' in account.data
 
