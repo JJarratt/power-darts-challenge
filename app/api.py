@@ -203,6 +203,8 @@ def save_session():
     session = PlaySession(user_id=current_user.id, played_at=today)
     db.session.add(session)
     session.cycle_id = cycle.id if mode == "challenge" else None
+    if mode == "challenge" and cycle.program_started_at is None:
+        cycle.program_started_at = today
 
     session.week_index = week if mode == "challenge" else None
     session.game_slug = game.slug

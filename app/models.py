@@ -165,6 +165,13 @@ class ChallengeCycle(db.Model):
     program_sequence = db.Column(
         db.JSON, nullable=False, default=lambda: list(PROGRAM_SEQUENCE)
     )
+    # Set on the first saved challenge attempt; before that week 1 may slide.
+    program_started_at = db.Column(db.Date)
+    # Optional per-week Monday overrides (week_dates[0] == week 1's Monday).
+    # Materialised when the calendar is paused/resumed after a missed week.
+    week_dates = db.Column(db.JSON)
+    # Week numbers the player chose to skip; these score 0 and stay locked.
+    skipped_weeks = db.Column(db.JSON, nullable=False, default=list)
     created_at = db.Column(db.DateTime(timezone=True), default=utcnow, nullable=False)
 
     user = db.relationship("User", back_populates="cycles")
@@ -181,7 +188,7 @@ class ChallengeCycle(db.Model):
     @property
     def scheduled_end(self) -> date:
         """The Sunday that closes a full 24-week cycle."""
-        return self.start_date + timedelta(weeks=24) - timedelta(days=1)
+        return self.week_end(24)
 
     @property
     def is_complete(self) -> bool:
@@ -197,23 +204,38 @@ class ChallengeCycle(db.Model):
             return "complete"
         return "current"
 
+    def dates(self) -> list[date]:
+        """Monday of each of the 24 weeks, respecting any pause overrides."""
+        if self.week_dates:
+            parsed = [date.fromisoformat(str(value)) for value in self.week_dates]
+            if len(parsed) == 24:
+                return parsed
+        return [self.start_date + timedelta(weeks=index) for index in range(24)]
+
     def week_start(self, week: int) -> date:
-        return self.start_date + timedelta(weeks=week - 1)
+        return self.dates()[week - 1]
 
     def week_end(self, week: int) -> date:
         return self.week_start(week) + timedelta(days=6)
 
     def week_for(self, day: date) -> int:
-        if day < self.start_date:
+        starts = self.dates()
+        if day < starts[0]:
             return 1
-        return min(24, max(1, ((day - self.start_date).days // 7) + 1))
+        current = 1
+        for index, start in enumerate(starts, start=1):
+            if day >= start:
+                current = index
+            else:
+                break
+        return current
 
     def sequence(self) -> list[str]:
         return list(self.program_sequence or PROGRAM_SEQUENCE)
 
     def date_range(self) -> str:
         end = self.end_date or self.scheduled_end
-        return f"{self.start_date:%d %b %Y} – {end:%d %b %Y}"
+        return f"{self.week_start(1):%d %b %Y} – {end:%d %b %Y}"
 
     def __repr__(self) -> str:  # pragma: no cover
         return f"<Cycle u{self.user_id} #{self.number} {self.start_date}>"

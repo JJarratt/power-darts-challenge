@@ -15,6 +15,7 @@ def _move_cycle_start(app, weeks_ago: int) -> None:
         cycle = user.cycle_on()
         assert cycle is not None
         cycle.start_date = monday_of(date.today()) - timedelta(weeks=weeks_ago)
+        cycle.program_started_at = cycle.start_date
         cycle.end_date = None
         db.session.commit()
 

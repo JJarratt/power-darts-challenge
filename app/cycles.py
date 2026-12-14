@@ -48,6 +48,20 @@ def ensure_cycle(user: User, today: date | None = None) -> ChallengeCycle:
     ]
     if covering:
         cycle = max(covering, key=lambda c: (c.start_date, c.number))
+        # Before the first saved challenge attempt, week 1 keeps sliding to
+        # the current Monday so an empty start week never counts against the
+        # player. Once the program has started, the dates are frozen.
+        started = cycle.program_started_at is not None or any(
+            session.mode == "challenge" for session in cycle.sessions
+        )
+        if (
+            not started
+            and cycle.end_date is None
+            and not cycle.week_dates
+        ):
+            monday = monday_of(today)
+            if monday > cycle.start_date:
+                cycle.start_date = monday
         # Keep rolling while the newly created cycle is also in the past. A
         # single step left users absent for more than 48 weeks in a stale cycle.
         while cycle.end_date is None and today > cycle.scheduled_end:

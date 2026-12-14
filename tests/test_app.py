@@ -626,6 +626,7 @@ def test_cycle_auto_rolls_after_week_24(app):
             user=user,
             number=1,
             start_date=start,
+            program_started_at=start,
             program_sequence=list(GAME_BY_SLUG),
         )
         db.session.add_all([user, cycle])
