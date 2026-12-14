@@ -163,6 +163,8 @@ def test_outchart_page_renders_defaults_bogeys_and_nav(admin_client):
     page = admin_client.get("/outchart")
     assert page.status_code == 200
     assert b'href="/outchart" class="is-active"' in page.data
+    nav = page.data.split(b'class="nav"')[1].split(b"</nav>")[0]
+    assert nav.index(b">Progress<") < nav.index(b'href="/outchart"') < nav.index(b">Admin<")
     assert "170–160".encode() in page.data
     assert "2–32".encode() in page.data
     # Pills run ascending (2–32 first) while the chart itself loads at 170.
