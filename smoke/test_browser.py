@@ -188,6 +188,33 @@ def test_outchart_tap_to_cycle_persists(page, base_url):
     expect(page.locator("#out-68")).to_contain_text("D4")
 
 
+def test_timezone_clock_follows_the_saved_zone(page, base_url):
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+
+    page.goto(f"{base_url}/account/password#timezone")
+    page.select_option("#timezone-select", "Pacific/Kiritimati")
+    page.click("button:has-text('Save timezone')")
+    page.wait_for_url(f"{base_url}/account/password#timezone")
+
+    clock = page.locator("[data-timezone-clock]")
+    expect(clock).to_have_attribute("data-zone", "Pacific/Kiritimati")
+
+    def minutes_of_day(text):
+        hours, minutes = text.split(":")[:2]
+        return int(hours) * 60 + int(minutes)
+
+    shown = page.locator(".timezone-digital").inner_text()
+    expected = datetime.now(ZoneInfo("Pacific/Kiritimati"))
+    shown_minutes = minutes_of_day(shown)
+    expected_minutes = expected.hour * 60 + expected.minute
+    assert abs(shown_minutes - expected_minutes) <= 1
+
+    expect(page.locator("[data-tz-date]")).to_have_text(
+        expected.strftime("%a %m/%d/%y")
+    )
+
+
 def test_bullseye_open_ended_rounds_and_delete_confirmation(page, base_url):
     page.goto(f"{base_url}/play/game/bullseye-count-up")
     expect(page.locator("#visit-step")).to_have_text("Round 1")

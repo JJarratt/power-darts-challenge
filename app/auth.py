@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import time
+from datetime import datetime
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError, available_timezones
 
 from flask import Blueprint, flash, redirect, render_template, request, url_for
@@ -242,6 +243,12 @@ def change_password():
         user_today(current_user)
     )
     cycle = current_user.cycle_on()
+    try:
+        tz_now = datetime.now(ZoneInfo(current_user.timezone or "UTC"))
+    except (ZoneInfoNotFoundError, ValueError):
+        from zoneinfo import ZoneInfo as _ZoneInfo
+
+        tz_now = datetime.now(_ZoneInfo("UTC"))
     return render_template(
         "change_password.html",
         form=form,
@@ -250,6 +257,10 @@ def change_password():
         dart_form=DartSetForm(),
         dart_sets=_ordered_dart_sets(current_user),
         timezones=sorted(available_timezones()),
+        tz_hour=tz_now.hour,
+        tz_minute=tz_now.minute,
+        tz_second=tz_now.second,
+        tz_date_label=tz_now.strftime("%a %m/%d/%y"),
     )
 
 
