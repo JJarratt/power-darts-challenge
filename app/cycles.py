@@ -6,7 +6,7 @@ from datetime import date, timedelta
 
 from .extensions import db
 from .games import GAME_BY_SLUG, PROGRAM_SEQUENCE, WEEKS, Game, phase_for_week
-from .models import ChallengeCycle, PlaySession, User
+from .models import ChallengeCycle, PlaySession, User, user_today
 
 
 def monday_of(day: date) -> date:
@@ -36,7 +36,7 @@ def ensure_cycle(user: User, today: date | None = None) -> ChallengeCycle:
     The rollover is lazy: the first request after a cycle's 24 weeks starts the
     next cycle on the following Monday. This keeps the app cron-free.
     """
-    today = today or date.today()
+    today = today or user_today(user)
     cycles = sorted(user.cycles, key=lambda c: (c.start_date, c.number))
     if not cycles:
         return _create_cycle(user, monday_of(today), 1)
@@ -85,7 +85,7 @@ def ensure_cycle(user: User, today: date | None = None) -> ChallengeCycle:
 
 
 def current_week(cycle: ChallengeCycle, today: date | None = None) -> int:
-    return cycle.week_for(today or date.today())
+    return cycle.week_for(today or user_today(cycle.user))
 
 
 def current_phase(cycle: ChallengeCycle, today: date | None = None) -> int:
@@ -129,7 +129,7 @@ def weekly_unlocked(
     user: User, cycle: ChallengeCycle, today: date | None = None
 ) -> bool:
     """Has the user saved a challenge attempt for today's weekly game?"""
-    today = today or date.today()
+    today = today or user_today(user)
     week = current_week(cycle, today)
     return (
         PlaySession.query.filter_by(
@@ -147,7 +147,7 @@ def gate_status(
     user: User, cycle: ChallengeCycle, today: date | None = None
 ) -> dict:
     """Describe today's challenge gate for the template layer."""
-    today = today or date.today()
+    today = today or user_today(user)
     week = current_week(cycle, today)
     unlocked = weekly_unlocked(user, cycle, today)
     game = game_for_cycle_week(cycle, week)
@@ -171,7 +171,7 @@ def reset_cycle(
     be moved, unless the new start is in the future -- then the current cycle
     keeps running until the scheduled Monday.
     """
-    today = today or date.today()
+    today = today or user_today(user)
     start = monday_of(start_date)
     current = ensure_cycle(user, today)
     if current.start_date <= today and start <= current.start_date:

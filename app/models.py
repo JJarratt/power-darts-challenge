@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import secrets
 from datetime import date, datetime, timedelta, timezone
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from flask_login import UserMixin
 from sqlalchemy import Index, UniqueConstraint
@@ -27,6 +28,20 @@ def new_session_token() -> str:
     return secrets.token_urlsafe(32)
 
 
+def user_today(user: "User | None", now: datetime | None = None) -> date:
+    """Today's date in the user's own timezone (UTC when unset/unknown)."""
+    if user is None:
+        return date.today()
+    try:
+        tz = ZoneInfo(user.timezone or "UTC")
+    except (ZoneInfoNotFoundError, ValueError):
+        tz = ZoneInfo("UTC")
+    moment = now or datetime.now(timezone.utc)
+    if moment.tzinfo is None:
+        moment = moment.replace(tzinfo=timezone.utc)
+    return moment.astimezone(tz).date()
+
+
 class User(UserMixin, db.Model):
     __tablename__ = "users"
 
@@ -42,6 +57,9 @@ class User(UserMixin, db.Model):
     must_change_password = db.Column(db.Boolean, default=False, nullable=False)
     dart_sets_enabled = db.Column(db.Boolean, default=False, nullable=False)
     theme = db.Column(db.String(20), default="dracula", nullable=False)
+    timezone_name = db.Column(
+        "timezone", db.String(64), default="UTC", nullable=False
+    )
     outchart_routes = db.Column(db.JSON, default=dict, nullable=False)
     created_at = db.Column(db.DateTime(timezone=True), default=utcnow, nullable=False)
     last_login_at = db.Column(db.DateTime(timezone=True))
@@ -88,9 +106,17 @@ class User(UserMixin, db.Model):
     def display_name(self) -> str:
         return self.username
 
+    @property
+    def timezone(self) -> str:
+        return self.timezone_name or "UTC"
+
+    @timezone.setter
+    def timezone(self, value: str) -> None:
+        self.timezone_name = value
+
     def cycle_on(self, day: date | None = None) -> "ChallengeCycle | None":
         """The cycle covering a date; latest start wins if ranges overlap."""
-        day = day or date.today()
+        day = day or user_today(self)
         matches = [
             c
             for c in self.cycles
@@ -159,12 +185,12 @@ class ChallengeCycle(db.Model):
 
     @property
     def is_complete(self) -> bool:
-        return self.end_date is not None and self.end_date < date.today()
+        return self.end_date is not None and self.end_date < user_today(self.user)
 
     @property
     def status(self) -> str:
         """One of ``scheduled``, ``current`` or ``complete`` for templates."""
-        today = date.today()
+        today = user_today(self.user)
         if self.start_date > today:
             return "scheduled"
         if self.end_date is not None and self.end_date < today:

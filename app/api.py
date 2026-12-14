@@ -17,7 +17,7 @@ from .cycles import (
 )
 from .extensions import db
 from .games import ALL_GAMES, GAME_BY_SLUG, Game, validate_attempt
-from .models import DartSet, PlaySession
+from .models import DartSet, PlaySession, user_today
 
 bp = Blueprint("api", __name__, url_prefix="/api")
 
@@ -86,7 +86,7 @@ def save_session():
     cycle = ensure_cycle(current_user)
     # Persist a lazy rollover even if this save is rejected below.
     db.session.commit()
-    today = date.today()
+    today = user_today(current_user)
 
     if payload.get("session_id") not in (None, ""):
         # Attempts are immutable once saved. Mistakes are corrected with the

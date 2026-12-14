@@ -34,7 +34,7 @@ from .cycles import (
 )
 from .extensions import db
 from .games import ALL_GAMES, BONUS_GAMES, GAME_BY_SLUG, GAMES, WEEKS, Game
-from .models import ChallengeCycle, PlaySession
+from .models import ChallengeCycle, PlaySession, user_today
 from .outchart import chart as outchart_data
 from .outchart import next_index, resolve_route, token_kind
 from .stats import (
@@ -136,7 +136,7 @@ def week(week: int):
     )
     active_cycle = _cycle_for_request()
     is_active = selected.id == active_cycle.id
-    today = date.today()
+    today = user_today(current_user)
     current = is_active and week == current_week(active_cycle, today)
     snapshot = {"cycle": selected}
     phase_message = (
@@ -172,7 +172,7 @@ def play(week: int):
     if not 1 <= week <= WEEKS:
         abort(404)
     cycle = _cycle_for_request()
-    today = date.today()
+    today = user_today(current_user)
     summary = week_summary(
         cycle,
         week,
