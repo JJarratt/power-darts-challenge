@@ -26,6 +26,7 @@ def test_page_rollover_is_committed(app, admin_client):
     with app.app_context():
         cycle = _admin_user().cycles[0]
         cycle.start_date = monday_of(today) - timedelta(weeks=25)
+        cycle.program_started_at = cycle.start_date
         cycle.end_date = None
         cycle.program_sequence = list(PROGRAM_SEQUENCE)
         db.session.commit()
@@ -43,6 +44,7 @@ def test_long_absence_rolls_to_cycle_covering_today(app, admin_client):
     with app.app_context():
         cycle = _admin_user().cycles[0]
         cycle.start_date = monday_of(today) - timedelta(weeks=53)
+        cycle.program_started_at = cycle.start_date
         cycle.end_date = None
         cycle.program_sequence = list(PROGRAM_SEQUENCE)
         db.session.commit()

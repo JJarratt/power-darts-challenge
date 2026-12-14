@@ -163,6 +163,18 @@ def _verify_schema() -> None:
             "Database schema is out of date; run `flask migrate` before "
             "starting the web process."
         )
+    cycle_columns = {
+        column["name"] for column in inspector.get_columns("challenge_cycles")
+    }
+    if not {
+        "program_started_at",
+        "week_dates",
+        "skipped_weeks",
+    }.issubset(cycle_columns):
+        raise RuntimeError(
+            "Database schema is out of date; run `flask migrate` before "
+            "starting the web process."
+        )
     session_columns = {
         column["name"] for column in inspector.get_columns("play_sessions")
     }
@@ -239,6 +251,23 @@ def _ensure_schema() -> None:
             "ALTER TABLE play_sessions ADD COLUMN darts_thrown INTEGER"
         )
 
+    cycle_columns = {
+        column["name"] for column in inspector.get_columns("challenge_cycles")
+    }
+    if "program_started_at" not in cycle_columns:
+        statements.append(
+            "ALTER TABLE challenge_cycles ADD COLUMN program_started_at DATE"
+        )
+    if "week_dates" not in cycle_columns:
+        statements.append(
+            "ALTER TABLE challenge_cycles ADD COLUMN week_dates JSON"
+        )
+    if "skipped_weeks" not in cycle_columns:
+        statements.append(
+            "ALTER TABLE challenge_cycles ADD COLUMN skipped_weeks "
+            "JSON NOT NULL DEFAULT '[]'"
+        )
+
     with db.engine.begin() as connection:
         for statement in statements:
             connection.execute(text(statement))
@@ -309,6 +338,22 @@ def _ensure_schema() -> None:
             text(
                 "CREATE INDEX IF NOT EXISTS ix_play_sessions_user_game_variant "
                 "ON play_sessions (user_id, game_slug, variant)"
+            )
+        )
+
+        # Existing cycles that already have challenge attempts have started;
+        # backfill the frozen start marker so week 1 never slides for them.
+        connection.execute(
+            text(
+                "UPDATE challenge_cycles SET program_started_at = ("
+                "SELECT MIN(play_sessions.played_at) FROM play_sessions "
+                "WHERE play_sessions.cycle_id = challenge_cycles.id "
+                "AND play_sessions.mode = 'challenge'"
+                ") WHERE program_started_at IS NULL AND EXISTS ("
+                "SELECT 1 FROM play_sessions "
+                "WHERE play_sessions.cycle_id = challenge_cycles.id "
+                "AND play_sessions.mode = 'challenge'"
+                ")"
             )
         )
 
