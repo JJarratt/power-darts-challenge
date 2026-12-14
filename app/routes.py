@@ -21,6 +21,7 @@ from flask import (
 from flask_login import current_user, login_required
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.orm.attributes import flag_modified
 
 from .charts import line_chart
 from .cycles import (
@@ -34,6 +35,8 @@ from .cycles import (
 from .extensions import db
 from .games import ALL_GAMES, BONUS_GAMES, GAME_BY_SLUG, GAMES, WEEKS, Game
 from .models import ChallengeCycle, PlaySession
+from .outchart import chart as outchart_data
+from .outchart import next_index, resolve_route, token_kind
 from .stats import (
     build_snapshot,
     cycle_choices,
@@ -250,6 +253,74 @@ def play_game(slug: str):
         pb_by_variant=_pb_by_variant(game_stats_entry),
         **_dart_set_context(),
     )
+
+
+@bp.get("/outchart")
+@login_required
+def outchart():
+    data = outchart_data()
+    preferences = current_user.outchart_routes or {}
+    bands = []
+    for band in data.bands:
+        rows = []
+        for entry in band.entries:
+            stored = preferences.get(str(entry.score))
+            routes = entry.routes
+            route = resolve_route(entry, stored)
+            index = 0
+            if isinstance(stored, int) and not isinstance(stored, bool) and 0 <= stored < len(routes):
+                index = stored
+            rows.append(
+                {
+                    "entry": entry,
+                    "index": index,
+                    "route": route,
+                    "custom": index != 0,
+                    "tappable": len(routes) > 1,
+                }
+            )
+        bands.append({"label": band.label, "anchor": band.label, "rows": rows})
+    return render_template(
+        "outchart.html",
+        bands=bands,
+        token_kind=token_kind,
+    )
+
+
+def _outchart_error(message: str, status: int):
+    if "application/json" in request.headers.get("Accept", ""):
+        return jsonify(ok=False, error=message), status
+    abort(status)
+
+
+@bp.post("/outchart/<int:score>/cycle")
+@login_required
+def cycle_outchart(score: int):
+    entry = outchart_data().entries.get(score)
+    if entry is None or entry.bogey or len(entry.routes) <= 1:
+        return _outchart_error("No alternative route for that score.", 404)
+
+    preferences = dict(current_user.outchart_routes or {})
+    new_index = next_index(entry, preferences.get(str(score)))
+    if new_index == 0:
+        preferences.pop(str(score), None)
+    else:
+        preferences[str(score)] = new_index
+    current_user.outchart_routes = preferences
+    flag_modified(current_user, "outchart_routes")
+    db.session.commit()
+
+    route = resolve_route(entry, new_index)
+    payload = {
+        "ok": True,
+        "score": score,
+        "index": new_index,
+        "route": list(route),
+        "custom": new_index != 0,
+    }
+    if "application/json" in request.headers.get("Accept", ""):
+        return jsonify(payload)
+    return redirect(url_for("main.outchart") + f"#out-{score}")
 
 
 @bp.get("/games")

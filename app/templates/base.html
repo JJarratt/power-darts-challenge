@@ -47,6 +47,7 @@
         <a href="{{ url_for('main.home') }}" class="{{ 'is-active' if request.endpoint == 'main.home' }}">Challenge</a>
         <a href="{{ url_for('main.games') }}" class="{{ 'is-active' if request.endpoint in ['main.games', 'main.play_game'] }}">Bonus Games</a>
         <a href="{{ url_for('main.program') }}" class="{{ 'is-active' if request.endpoint == 'main.program' }}">Program</a>
+        <a href="{{ url_for('main.outchart') }}" class="{{ 'is-active' if request.endpoint == 'main.outchart' }}">Outchart</a>
         <a href="{{ url_for('main.history') }}" class="{{ 'is-active' if request.endpoint == 'main.history' }}">History</a>
         <a href="{{ url_for('main.progress') }}" class="{{ 'is-active' if request.endpoint == 'main.progress' }}">Progress</a>
         {% if current_user.is_admin %}

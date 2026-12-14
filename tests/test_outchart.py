@@ -151,3 +151,109 @@ def test_schema_verification_requires_the_outchart_column(app):
             _verify_schema()
         _ensure_schema()
         _verify_schema()
+
+
+def _row_segment(page: bytes, score: int) -> bytes:
+    start = page.index(f'id="out-{score}"'.encode())
+    following = page.find(b'id="out-', start + 1)
+    return page[start:following] if following != -1 else page[start:]
+
+
+def test_outchart_page_renders_defaults_bogeys_and_nav(admin_client):
+    page = admin_client.get("/outchart")
+    assert page.status_code == 200
+    assert b'href="/outchart" class="is-active"' in page.data
+    assert "170–160".encode() in page.data
+    assert "2–32".encode() in page.data
+
+    row68 = _row_segment(page.data, 68)
+    assert b"T20" in row68 and b"D4" in row68
+    assert row68.count(b"is-empty") == 1  # two-dart route, one quiet slot
+    assert b"68, T20 D4. Activate to change route." in row68
+
+    row60 = _row_segment(page.data, 60)
+    assert b"S20" in row60 and b"D20" in row60
+    assert b"is-empty" in row60
+
+    assert b"no out" in _row_segment(page.data, 159)
+    assert b"Mock only" not in page.data
+
+
+def test_cycle_endpoint_advances_and_persists(app, admin_client):
+    first = admin_client.post(
+        "/outchart/68/cycle",
+        headers={"Accept": "application/json"},
+    )
+    assert first.status_code == 200
+    body = first.get_json()
+    assert body["index"] == 1
+    assert body["route"] == ["T18", "D7"]
+    assert body["custom"] is True
+
+    page = admin_client.get("/outchart")
+    row68 = _row_segment(page.data, 68)
+    assert b"T18" in row68 and b"D7" in row68
+    assert b"data-custom-dot" in row68
+
+    second = admin_client.post(
+        "/outchart/68/cycle", headers={"Accept": "application/json"}
+    )
+    assert second.get_json()["route"] == ["T16", "D10"]
+    assert second.get_json()["index"] == 2
+
+    third = admin_client.post(
+        "/outchart/68/cycle", headers={"Accept": "application/json"}
+    )
+    assert third.get_json() == {
+        "ok": True,
+        "score": 68,
+        "index": 0,
+        "route": ["T20", "D4"],
+        "custom": False,
+    }
+    with app.app_context():
+        assert User.query.filter_by(email="admin@test.local").one().outchart_routes == {}
+
+
+@pytest.mark.parametrize("score", [2, 159, 999])
+def test_cycle_rejects_scores_without_alternatives(admin_client, score):
+    response = admin_client.post(
+        f"/outchart/{score}/cycle", headers={"Accept": "application/json"}
+    )
+    assert response.status_code == 404
+
+
+def test_cycle_without_javascript_redirects_to_the_row(app, admin_client):
+    response = admin_client.post("/outchart/68/cycle")
+    assert response.status_code == 302
+    assert response.headers["Location"].endswith("/outchart#out-68")
+    with app.app_context():
+        assert User.query.filter_by(email="admin@test.local").one().outchart_routes == {
+            "68": 1
+        }
+
+
+def test_outchart_preferences_are_per_user(app, admin_client):
+    admin_client.post(
+        "/outchart/68/cycle", headers={"Accept": "application/json"}
+    )
+    with app.app_context():
+        other = User(email="other@test.local", username="other")
+        other.set_password("other-password")
+        other.must_change_password = False
+        db.session.add(other)
+        db.session.commit()
+
+    other_client = app.test_client()
+    other_client.post(
+        "/login", data={"email": "other@test.local", "password": "other-password"}
+    )
+    row68 = _row_segment(other_client.get("/outchart").data, 68)
+    assert b"T20" in row68 and b"D4" in row68
+    assert b"T18" not in row68
+
+
+def test_outchart_requires_login(client):
+    response = client.get("/outchart")
+    assert response.status_code == 302
+    assert "/login" in response.headers["Location"]

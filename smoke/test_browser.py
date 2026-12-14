@@ -134,7 +134,7 @@ def page(playwright, base_url):
     browser.close()
 
 
-def test_saving_an_attempt_locks_it(page, base_url):
+def test_player_can_save_and_route_is_locked_in(page, base_url):
     page.goto(f"{base_url}/play/1")
     expect(page.locator("#visit-step")).to_have_text("Visit 1 of 20")
 
@@ -151,6 +151,27 @@ def test_saving_an_attempt_locks_it(page, base_url):
     expect(row).to_contain_text("Double Trouble")
     expect(row).to_contain_text("Delete")
     assert row.locator("a", has_text="Edit").count() == 0
+
+
+def test_outchart_tap_to_cycle_persists(page, base_url):
+    page.goto(f"{base_url}/outchart")
+    row = page.locator("#out-68")
+    expect(row).to_contain_text("T20")
+    expect(row).to_contain_text("D4")
+
+    row.click()
+    expect(row).to_contain_text("T18")
+    expect(row).to_contain_text("D7")
+
+    page.reload()
+    expect(page.locator("#out-68")).to_contain_text("T18")
+
+    page.locator("#out-68").click()
+    expect(page.locator("#out-68")).to_contain_text("T16")
+
+    page.locator("#out-68").click()
+    expect(page.locator("#out-68")).to_contain_text("T20")
+    expect(page.locator("#out-68")).to_contain_text("D4")
 
 
 def test_bullseye_open_ended_rounds_and_delete_confirmation(page, base_url):

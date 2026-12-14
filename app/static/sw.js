@@ -4,13 +4,14 @@
  * exists so the app can be installed and so navigation fails gracefully with
  * a styled offline page instead of a browser error.
  */
-const VERSION = "pdc-v8";
+const VERSION = "pdc-v9";
 const PRECACHE = `${VERSION}-precache`;
 const RUNTIME = `${VERSION}-runtime`;
 
 const PRECACHE_URLS = [
   "/static/css/app.css",
   "/static/js/app.js",
+  "/static/js/outchart.js",
   "/static/offline.html",
   "/static/icons/icon.svg",
   "/static/icons/icon-192.png",
