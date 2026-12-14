@@ -75,24 +75,24 @@
       });
   });
 
-  /* -- Band pills: arrows, active tracking, auto-scroll ------------------ */
+  /* -- Band pills: active tracking, auto-scroll after the user scrolls --- */
   var pillsBar = document.querySelector(".outchart-pills");
   var pills = document.querySelectorAll(".outchart-pills .pillbtn");
   var sections = document.querySelectorAll(".outchart-band");
-  var arrows = document.querySelectorAll("[data-pill-scroll]");
   var reducedMotion = window.matchMedia(
     "(prefers-reduced-motion: reduce)"
   ).matches;
-
-  function updateArrows() {
-    if (!pillsBar) return;
-    var max = pillsBar.scrollWidth - pillsBar.clientWidth;
-    arrows.forEach(function (button) {
-      var direction = Number(button.dataset.pillScroll);
-      button.disabled =
-        direction < 0 ? pillsBar.scrollLeft <= 4 : pillsBar.scrollLeft >= max - 4;
-    });
-  }
+  // The strip starts scrolled fully left (2–32 visible) while 170–160 stays
+  // the selected pill. Only follow the active band once the user has actually
+  // scrolled the page, so load never yanks the strip to the far end.
+  var userScrolled = false;
+  window.addEventListener(
+    "scroll",
+    function () {
+      userScrolled = true;
+    },
+    { passive: true }
+  );
 
   function scrollPillIntoView(pill, smooth) {
     if (!pillsBar || !pill) return;
@@ -100,25 +100,6 @@
     pillsBar.scrollTo({
       left: Math.max(0, left),
       behavior: smooth && !reducedMotion ? "smooth" : "auto",
-    });
-  }
-
-  if (pillsBar) {
-    arrows.forEach(function (button) {
-      button.addEventListener("click", function () {
-        // Instant (not smooth) so repeated presses always advance the strip.
-        pillsBar.scrollBy({
-          left: Number(button.dataset.pillScroll) * pillsBar.clientWidth,
-          behavior: "auto",
-        });
-      });
-    });
-    pillsBar.addEventListener("scroll", updateArrows, { passive: true });
-    window.addEventListener("resize", updateArrows);
-    var initial = document.querySelector(".outchart-pills .pillbtn.is-active");
-    window.requestAnimationFrame(function () {
-      scrollPillIntoView(initial, false);
-      updateArrows();
     });
   }
 
@@ -131,7 +112,7 @@
           pills.forEach(function (pill) {
             var isActive = pill.textContent.trim() === label;
             pill.classList.toggle("is-active", isActive);
-            if (isActive) scrollPillIntoView(pill, true);
+            if (isActive && userScrolled) scrollPillIntoView(pill, true);
           });
         });
       },

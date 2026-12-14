@@ -166,11 +166,11 @@ def test_outchart_page_renders_defaults_bogeys_and_nav(admin_client):
     assert "170–160".encode() in page.data
     assert "2–32".encode() in page.data
     # Pills run ascending (2–32 first) while the chart itself loads at 170.
-    pills_at = page.data.index(b"outchart-pills-bar")
+    pills_at = page.data.index(b'nav class="outchart-pills"')
     first_pill = page.data.index('href="#band-2–32"'.encode(), pills_at)
     last_pill = page.data.index('href="#band-170–160"'.encode(), pills_at)
     assert pills_at < first_pill < last_pill
-    assert b"data-pill-scroll" in page.data
+    assert b"data-pill-scroll" not in page.data
 
     row68 = _row_segment(page.data, 68)
     assert b"T20" in row68 and b"D4" in row68

@@ -155,15 +155,19 @@ def test_player_can_save_and_route_is_locked_in(page, base_url):
 
 def test_outchart_tap_to_cycle_persists(page, base_url):
     page.goto(f"{base_url}/outchart")
-    # Pills run ascending, with the active 170–160 pill scrolled into view.
+    # Pills run ascending and start scrolled fully left (2–32 tappable),
+    # while 170–160 remains the selected pill for the chart at the top.
     pills = page.locator(".outchart-pills .pillbtn")
     expect(pills.first).to_have_text("2–32")
-    expect(page.locator(".outchart-pills .pillbtn.is-active")).to_have_text("170–160")
-    # The left arrow scrolls the strip back towards 2–32.
-    for _ in range(2):
-        page.click('[data-pill-scroll="-1"]')
-        page.wait_for_timeout(400)
     expect(pills.first).to_be_in_viewport()
+    expect(page.locator(".outchart-pills .pillbtn.is-active")).to_have_text("170–160")
+    expect(page.locator("[data-pill-scroll]")).to_have_count(0)
+
+    # Tapping the first pill jumps straight to the low bands.
+    pills.first.click()
+    page.wait_for_timeout(600)
+    expect(page.locator("#out-32")).to_be_in_viewport()
+    page.evaluate("window.scrollTo(0, 0)")
 
     row = page.locator("#out-68")
     expect(row).to_contain_text("T20")
