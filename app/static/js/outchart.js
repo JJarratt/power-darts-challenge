@@ -75,8 +75,53 @@
       });
   });
 
+  /* -- Band pills: arrows, active tracking, auto-scroll ------------------ */
+  var pillsBar = document.querySelector(".outchart-pills");
   var pills = document.querySelectorAll(".outchart-pills .pillbtn");
   var sections = document.querySelectorAll(".outchart-band");
+  var arrows = document.querySelectorAll("[data-pill-scroll]");
+  var reducedMotion = window.matchMedia(
+    "(prefers-reduced-motion: reduce)"
+  ).matches;
+
+  function updateArrows() {
+    if (!pillsBar) return;
+    var max = pillsBar.scrollWidth - pillsBar.clientWidth;
+    arrows.forEach(function (button) {
+      var direction = Number(button.dataset.pillScroll);
+      button.disabled =
+        direction < 0 ? pillsBar.scrollLeft <= 4 : pillsBar.scrollLeft >= max - 4;
+    });
+  }
+
+  function scrollPillIntoView(pill, smooth) {
+    if (!pillsBar || !pill) return;
+    var left = pill.offsetLeft - (pillsBar.clientWidth - pill.offsetWidth) / 2;
+    pillsBar.scrollTo({
+      left: Math.max(0, left),
+      behavior: smooth && !reducedMotion ? "smooth" : "auto",
+    });
+  }
+
+  if (pillsBar) {
+    arrows.forEach(function (button) {
+      button.addEventListener("click", function () {
+        // Instant (not smooth) so repeated presses always advance the strip.
+        pillsBar.scrollBy({
+          left: Number(button.dataset.pillScroll) * pillsBar.clientWidth,
+          behavior: "auto",
+        });
+      });
+    });
+    pillsBar.addEventListener("scroll", updateArrows, { passive: true });
+    window.addEventListener("resize", updateArrows);
+    var initial = document.querySelector(".outchart-pills .pillbtn.is-active");
+    window.requestAnimationFrame(function () {
+      scrollPillIntoView(initial, false);
+      updateArrows();
+    });
+  }
+
   if ("IntersectionObserver" in window && pills.length && sections.length) {
     var observer = new IntersectionObserver(
       function (entries) {
@@ -84,7 +129,9 @@
           if (!entry.isIntersecting) return;
           var label = entry.target.getAttribute("data-band-label");
           pills.forEach(function (pill) {
-            pill.classList.toggle("is-active", pill.textContent.trim() === label);
+            var isActive = pill.textContent.trim() === label;
+            pill.classList.toggle("is-active", isActive);
+            if (isActive) scrollPillIntoView(pill, true);
           });
         });
       },
