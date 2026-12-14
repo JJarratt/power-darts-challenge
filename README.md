@@ -55,6 +55,13 @@ Weeks run Monday to Sunday. Weeks 1–12 are Phase 1; weeks 13–24 repeat the s
 routines. After week 24 the next cycle starts on the following Monday. A manual
 reset archives the old cycle and keeps every attempt for all-time stats.
 
+Week 1 waits for your first saved challenge attempt: until then its start date
+slides to each new Monday (bonus games don't count). After that the calendar is
+fixed. If a whole calendar week passes without a saved challenge attempt, Home
+asks you to either skip the missed weeks — they score 0 and stay locked — or
+pause the calendar and resume from the earliest missed week. Saving an attempt
+after a gap automatically skips that gap so later attempts keep their dates.
+
 ## Bonus games
 
 ![The Bonus Games page in Green Machine](docs/images/bonus-mvgreen.png)

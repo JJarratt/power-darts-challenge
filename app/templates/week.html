@@ -17,13 +17,21 @@
       </a>
     {% else %}
       <button class="btn btn-primary" type="button" disabled>
-        {% if phase_locked %}Phase {{ summary.phase }} locked{% elif locked %}Locked today{% else %}Archived cycle{% endif %}
+        {% if skipped %}Skipped{% elif missed %}Missed{% elif phase_locked %}Phase {{ summary.phase }} locked{% elif locked %}Locked today{% else %}Archived cycle{% endif %}
       </button>
     {% endif %}
   </div>
 </div>
 
-{% if phase_locked %}
+{% if skipped %}
+  <div class="flash flash-info" style="margin-bottom: 1rem;">
+    This week was skipped, so no scores were entered and it stays closed.
+  </div>
+{% elif missed %}
+  <div class="flash flash-info" style="margin-bottom: 1rem;">
+    This week was missed. Choose Skip or Resume on <a href="{{ url_for('main.home') }}">Home</a> to settle it.
+  </div>
+{% elif phase_locked %}
   <div class="flash flash-info" style="margin-bottom: 1rem;">
     {{ phase_message }}
   </div>

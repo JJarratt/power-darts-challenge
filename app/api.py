@@ -12,7 +12,9 @@ from .cycles import (
     current_week,
     ensure_cycle,
     game_for_cycle_week,
+    missed_weeks,
     phase_locked_message,
+    skip_missed,
     weekly_unlocked,
 )
 from .extensions import db
@@ -148,6 +150,24 @@ def save_session():
                 ),
                 403,
             )
+        if week in (cycle.skipped_weeks or []):
+            return (
+                jsonify(
+                    ok=False,
+                    error="That week was skipped.",
+                    current_week=current_week(cycle, today),
+                ),
+                403,
+            )
+        if week in missed_weeks(cycle, today):
+            return (
+                jsonify(
+                    ok=False,
+                    error="Choose Skip or Resume for your missed weeks first.",
+                    current_week=current_week(cycle, today),
+                ),
+                403,
+            )
         if week != current_week(cycle, today) and not weekly_unlocked(
             current_user, cycle, today
         ):
@@ -200,6 +220,10 @@ def save_session():
             current_user.dart_sets[0] if current_user.dart_sets else None,
         )
 
+    if mode == "challenge":
+        # Saving a challenge attempt now means any completed missed weeks are
+        # skipped permanently before this attempt is stored.
+        skip_missed(cycle, today)
     session = PlaySession(user_id=current_user.id, played_at=today)
     db.session.add(session)
     session.cycle_id = cycle.id if mode == "challenge" else None

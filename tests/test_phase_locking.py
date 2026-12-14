@@ -66,8 +66,9 @@ def test_phase_2_current_locks_phase_1_and_program_reorders(app, admin_client):
     assert "/week/1" in play.headers["Location"]
 
     week_page = admin_client.get("/week/1")
-    assert b"Phase 1 is complete" in week_page.data
-    assert b"Phase 1 locked" in week_page.data
+    # Weeks 1-12 had no attempts and are auto-skipped once Phase 2 activity exists.
+    assert b"This week was skipped" in week_page.data
+    assert b"Skipped" in week_page.data
 
     program = admin_client.get("/program")
     phase2_at = program.data.find("Phase 2 · weeks 13–24".encode())

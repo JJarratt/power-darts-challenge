@@ -31,6 +31,35 @@
   </a>
 </section>
 
+{% if gap %}
+<section class="panel gap-card" style="margin-top: 1rem; border-color: var(--orange);">
+  <div class="section-head">
+    <h2>You missed Week{% if gap.first != gap.last %}s{% endif %} {% if gap.first == gap.last %}{{ gap.first }}{% else %}{{ gap.first }}–{{ gap.last }}{% endif %}</h2>
+    <span class="chip chip-soft">{{ gap.start_date|datefmt }} – {{ gap.end_date|datefmt }}</span>
+  </div>
+  <p class="muted" style="margin-bottom: 0.9rem;">
+    No challenge game was saved in
+    {% if gap.first == gap.last %}that week{% else %}those weeks{% endif %}.
+    Choose whether to skip {% if gap.first == gap.last %}it{% else %}them{% endif %} and carry on with the calendar,
+    or pause the calendar and resume at Week {{ gap.first }}.
+  </p>
+  <div class="btn-row">
+    <form method="post" action="{{ url_for('main.skip_missed_weeks') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button class="btn btn-primary btn-sm" type="submit">
+        Skip week{% if gap.first != gap.last %}s{% endif %}
+      </button>
+    </form>
+    <form method="post" action="{{ url_for('main.resume_missed_weeks') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button class="btn btn-ghost btn-sm" type="submit">
+        Resume from Week {{ gap.first }}
+      </button>
+    </form>
+  </div>
+</section>
+{% endif %}
+
 <section class="panel panel-glow hero">
   <div>
     <p class="eyebrow">Week {{ active.week }} of {{ WEEKS }} · Phase {{ active.phase }}</p>
@@ -100,8 +129,9 @@
         {% set w = active.week + offset %}
         {% if 1 <= w <= WEEKS %}
           {% set entry = snapshot.weeks[w - 1] %}
-          {% set is_locked = ((w <= 12) != (snapshot.current_week <= 12)) or (w != snapshot.current_week and not snapshot.unlocked_today) %}
-          {{ week_tile(entry, snapshot.current_week, is_locked, snapshot.cycle) }}
+          {% set skipped = w in (snapshot.cycle.skipped_weeks or []) %}
+          {% set is_locked = skipped or ((w <= 12) != (snapshot.current_week <= 12)) or (w != snapshot.current_week and not snapshot.unlocked_today) %}
+          {{ week_tile(entry, snapshot.current_week, is_locked, snapshot.cycle, skipped) }}
         {% endif %}
       {% endfor %}
     </div>
