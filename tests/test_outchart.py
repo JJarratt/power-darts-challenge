@@ -60,7 +60,20 @@ def test_every_route_sums_to_its_score_and_alternatives_match_summary():
         for route in entry.routes:
             assert route_total(route) == entry.score
         alternatives += len(entry.alternatives)
-    assert alternatives == 79
+    assert alternatives == 88
+
+
+def test_every_score_in_the_40s_has_a_d20_route():
+    data = chart()
+    for score in range(40, 50):
+        routes = data.entries[score].routes
+        assert any(route[-1] == "D20" for route in routes), score
+
+
+def test_37_has_a_single_1_d18_alternative():
+    entry = chart().entries[37]
+    assert ("S1", "D18") in entry.alternatives
+    assert entry.labels[entry.alternatives.index(("S1", "D18"))] == "finish"
 
 
 def test_route_tokens_are_valid_and_typed():

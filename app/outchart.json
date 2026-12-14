@@ -409,7 +409,15 @@
     "S5",
     "D16"
    ],
-   "alternatives": [],
+   "alternatives": [
+    {
+     "route": [
+      "S1",
+      "D18"
+     ],
+     "label": "finish"
+    }
+   ],
    "safety": null
   },
   "38": {
@@ -447,7 +455,15 @@
     "S9",
     "D16"
    ],
-   "alternatives": [],
+   "alternatives": [
+    {
+     "route": [
+      "S1",
+      "D20"
+     ],
+     "label": "finish"
+    }
+   ],
    "safety": null
   },
   "42": {
@@ -457,7 +473,15 @@
     "S10",
     "D16"
    ],
-   "alternatives": [],
+   "alternatives": [
+    {
+     "route": [
+      "S2",
+      "D20"
+     ],
+     "label": "finish"
+    }
+   ],
    "safety": null
   },
   "43": {
@@ -467,7 +491,15 @@
     "S11",
     "D16"
    ],
-   "alternatives": [],
+   "alternatives": [
+    {
+     "route": [
+      "S3",
+      "D20"
+     ],
+     "label": "finish"
+    }
+   ],
    "safety": null
   },
   "44": {
@@ -477,7 +509,15 @@
     "S12",
     "D16"
    ],
-   "alternatives": [],
+   "alternatives": [
+    {
+     "route": [
+      "S4",
+      "D20"
+     ],
+     "label": "finish"
+    }
+   ],
    "safety": null
   },
   "45": {
@@ -487,7 +527,15 @@
     "S13",
     "D16"
    ],
-   "alternatives": [],
+   "alternatives": [
+    {
+     "route": [
+      "S5",
+      "D20"
+     ],
+     "label": "finish"
+    }
+   ],
    "safety": null
   },
   "46": {
@@ -502,6 +550,13 @@
      "route": [
       "S10",
       "D18"
+     ],
+     "label": "finish"
+    },
+    {
+     "route": [
+      "S6",
+      "D20"
      ],
      "label": "finish"
     }
@@ -522,6 +577,13 @@
       "D18"
      ],
      "label": "finish"
+    },
+    {
+     "route": [
+      "S7",
+      "D20"
+     ],
+     "label": "finish"
     }
    ],
    "safety": null
@@ -538,6 +600,13 @@
      "route": [
       "S12",
       "D18"
+     ],
+     "label": "finish"
+    },
+    {
+     "route": [
+      "S8",
+      "D20"
      ],
      "label": "finish"
     }
