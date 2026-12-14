@@ -49,8 +49,13 @@ def _server_env(database: Path) -> dict[str, str]:
 
 
 @pytest.fixture(scope="session")
-def base_url(tmp_path_factory):
-    database = tmp_path_factory.mktemp("smoke") / "smoke.db"
+def smoke_database(tmp_path_factory):
+    return tmp_path_factory.mktemp("smoke") / "smoke.db"
+
+
+@pytest.fixture(scope="session")
+def base_url(smoke_database):
+    database = smoke_database
     env = _server_env(database)
     for command in (
         ["migrate"],
@@ -212,6 +217,53 @@ def test_timezone_clock_follows_the_saved_zone(page, base_url):
 
     expect(page.locator("[data-tz-date]")).to_have_text(
         expected.strftime("%a %m/%d/%y")
+    )
+
+
+def _put_cycle_in_gap(database: Path, weeks_back: int) -> None:
+    """Rewind the seeded cycle so week 1 was played weeks_back weeks ago."""
+    import sqlite3
+    from datetime import date, timedelta
+
+    today = date.today()
+    start = today - timedelta(days=today.weekday(), weeks=weeks_back)
+    with sqlite3.connect(database, timeout=10) as connection:
+        connection.execute(
+            "UPDATE challenge_cycles SET start_date = ?, "
+            "program_started_at = ?, week_dates = NULL, skipped_weeks = '[]'",
+            (start.isoformat(), start.isoformat()),
+        )
+        connection.execute(
+            "UPDATE play_sessions SET played_at = ? WHERE mode = 'challenge'",
+            (start.isoformat(),),
+        )
+
+
+def test_missed_week_prompt_can_resume_or_skip(page, base_url, smoke_database):
+    _put_cycle_in_gap(smoke_database, 3)
+    page.goto(f"{base_url}/")
+    card = page.locator(".gap-card")
+    expect(card).to_be_visible()
+    expect(card).to_contain_text("You missed Weeks 2–3")
+
+    card.locator("button", has_text="Resume from Week 2").click()
+    expect(page.locator(".flash")).to_contain_text("Resumed the challenge at Week 2.")
+    expect(page.locator(".gap-card")).to_have_count(0)
+    page.goto(f"{base_url}/week/2")
+    expect(page.locator(".page-head")).to_contain_text("Week 2 of 24")
+
+    _put_cycle_in_gap(smoke_database, 2)
+    page.goto(f"{base_url}/")
+    expect(page.locator(".gap-card")).to_contain_text("You missed Week 2")
+    page.locator(".gap-card button", has_text="Skip week").click()
+    expect(page.locator(".flash")).to_contain_text("Skipped week 2.")
+    expect(page.locator(".gap-card")).to_have_count(0)
+
+    page.goto(f"{base_url}/program")
+    expect(page.locator(".week-tile").nth(1)).to_contain_text("Skipped")
+    page.goto(f"{base_url}/week/2")
+    expect(page.locator(".flash")).to_contain_text(
+        "This week was skipped"
     )
 
 

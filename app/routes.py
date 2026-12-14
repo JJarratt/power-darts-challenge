@@ -27,9 +27,13 @@ from .charts import line_chart
 from .cycles import (
     current_week,
     ensure_cycle,
+    gap_info,
     gate_status,
     game_for_cycle_week,
+    missed_weeks,
     phase_locked_message,
+    resume_missed,
+    skip_missed,
     weekly_unlocked,
 )
 from .extensions import db
@@ -110,14 +114,55 @@ def home():
     active = snapshot["active"]
     game_stats_entry = _game_entry(snapshot, active["game"])
     gate = gate_status(current_user, cycle, snapshot["today"])
+    gap = gap_info(cycle, snapshot["today"])
     return render_template(
         "home.html",
         snapshot=snapshot,
         active=active,
         game_stats=game_stats_entry,
         gate=gate,
+        gap=gap,
         next_up=snapshot["next_up"],
     )
+
+
+@bp.post("/challenge/gap/skip")
+@login_required
+def skip_missed_weeks():
+    cycle = _cycle_for_request()
+    today = user_today(current_user)
+    weeks = skip_missed(cycle, today)
+    db.session.commit()
+    if weeks:
+        flash(
+            "Skipped week" + ("s " if len(weeks) > 1 else " ") + _week_list(weeks) + ".",
+            "info",
+        )
+    else:
+        flash("There are no missed weeks to skip.", "info")
+    return redirect(url_for("main.home"))
+
+
+@bp.post("/challenge/gap/resume")
+@login_required
+def resume_missed_weeks():
+    cycle = _cycle_for_request()
+    today = user_today(current_user)
+    first = resume_missed(cycle, today)
+    db.session.commit()
+    if first is None:
+        flash("There are no missed weeks to resume.", "info")
+    else:
+        flash(f"Resumed the challenge at Week {first}.", "success")
+    return redirect(url_for("main.home"))
+
+
+def _week_list(weeks: list[int]) -> str:
+    if len(weeks) == 1:
+        return f"{weeks[0]}"
+    if weeks == list(range(weeks[0], weeks[-1] + 1)):
+        return f"{weeks[0]}–{weeks[-1]}"
+    return ", ".join(str(week) for week in weeks)
 
 
 @bp.get("/week/<int:week>")
@@ -149,6 +194,12 @@ def week(week: int):
         and not current
         and not weekly_unlocked(current_user, active_cycle, today)
     )
+    skipped = is_active and week in (active_cycle.skipped_weeks or [])
+    missed = (
+        is_active
+        and not skipped
+        and week in missed_weeks(active_cycle, today)
+    )
     return render_template(
         "week.html",
         snapshot=snapshot,
@@ -158,9 +209,11 @@ def week(week: int):
         cycle=selected,
         is_active_cycle=is_active,
         is_current=current,
-        locked=locked,
+        locked=locked or skipped or missed,
         phase_locked=bool(phase_message),
         phase_message=phase_message,
+        skipped=skipped,
+        missed=missed,
         prev_week=week - 1 if week > 1 else None,
         next_week=week + 1 if week < WEEKS else None,
     )
@@ -181,6 +234,13 @@ def play(week: int):
         ),
     )
     game = summary["game"]
+
+    if week in (cycle.skipped_weeks or []):
+        flash("That week was skipped.", "info")
+        return redirect(url_for("main.week", week=week, cycle=cycle.id))
+    if week in missed_weeks(cycle, today):
+        flash("Choose Skip or Resume for your missed weeks first.", "info")
+        return redirect(url_for("main.home"))
 
     phase_message = phase_locked_message(cycle, week, today)
     if phase_message:

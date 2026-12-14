@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from datetime import date, timedelta
 
+from sqlalchemy.orm.attributes import flag_modified
+
 from .extensions import db
 from .games import GAME_BY_SLUG, PROGRAM_SEQUENCE, WEEKS, Game, phase_for_week
 from .models import ChallengeCycle, PlaySession, User, user_today
@@ -51,14 +53,15 @@ def ensure_cycle(user: User, today: date | None = None) -> ChallengeCycle:
         # Before the first saved challenge attempt, week 1 keeps sliding to
         # the current Monday so an empty start week never counts against the
         # player. Once the program has started, the dates are frozen.
-        started = cycle.program_started_at is not None or any(
-            session.mode == "challenge" for session in cycle.sessions
-        )
-        if (
-            not started
-            and cycle.end_date is None
-            and not cycle.week_dates
-        ):
+        challenge_sessions = [
+            session for session in cycle.sessions if session.mode == "challenge"
+        ]
+        if cycle.program_started_at is None and challenge_sessions:
+            cycle.program_started_at = min(
+                session.played_at for session in challenge_sessions
+            )
+        started = cycle.program_started_at is not None
+        if not started and cycle.end_date is None and not cycle.week_dates:
             monday = monday_of(today)
             if monday > cycle.start_date:
                 cycle.start_date = monday
@@ -69,6 +72,7 @@ def ensure_cycle(user: User, today: date | None = None) -> ChallengeCycle:
             cycle = _create_cycle(
                 user, cycle.scheduled_end + timedelta(days=1), cycle.number + 1
             )
+        _auto_skip_stale_gaps(cycle, today)
         return cycle
 
     future = [c for c in cycles if c.start_date > today]
@@ -172,6 +176,108 @@ def gate_status(
         "week_start": cycle.week_start(week),
         "week_end": cycle.week_end(week),
         "needs_first": not unlocked,
+    }
+
+
+def played_calendar_weeks(cycle: ChallengeCycle) -> set[int]:
+    """Week numbers with at least one saved challenge attempt in that week."""
+    starts = [cycle.week_start(week) for week in range(1, WEEKS + 1)]
+    ends = [start + timedelta(days=6) for start in starts]
+    weeks: set[int] = set()
+    sessions = PlaySession.query.filter_by(
+        cycle_id=cycle.id, mode="challenge"
+    ).all()
+    for session in sessions:
+        for index, (start, end) in enumerate(zip(starts, ends), start=1):
+            if start <= session.played_at <= end:
+                weeks.add(index)
+                break
+    return weeks
+
+
+def missed_weeks(cycle: ChallengeCycle, today: date | None = None) -> list[int]:
+    """Completed weeks since the last played week with no saved attempt."""
+    if cycle.program_started_at is None:
+        return []
+    today = today or user_today(cycle.user)
+    current = cycle.week_for(today)
+    played = played_calendar_weeks(cycle)
+    if not played:
+        return []
+    skipped = set(cycle.skipped_weeks or [])
+    latest = max(played)
+    return [
+        week
+        for week in range(latest + 1, current)
+        if week not in played and week not in skipped
+    ]
+
+
+def _auto_skip_stale_gaps(cycle: ChallengeCycle, today: date) -> list[int]:
+    """Any unplayed week before the latest activity is permanently skipped."""
+    if cycle.program_started_at is None:
+        return []
+    played = played_calendar_weeks(cycle)
+    if not played:
+        return []
+    latest = max(played)
+    current = cycle.week_for(today)
+    skipped = set(cycle.skipped_weeks or [])
+    stale = [
+        week
+        for week in range(1, min(current, WEEKS + 1))
+        if week not in played and week < latest and week not in skipped
+    ]
+    if stale:
+        cycle.skipped_weeks = sorted(skipped | set(stale))
+        flag_modified(cycle, "skipped_weeks")
+    return stale
+
+
+def skip_missed(cycle: ChallengeCycle, today: date | None = None) -> list[int]:
+    """Mark currently missed trailing weeks as skipped; returns them."""
+    missed = missed_weeks(cycle, today)
+    if missed:
+        cycle.skipped_weeks = sorted(set(cycle.skipped_weeks or []) | set(missed))
+        flag_modified(cycle, "skipped_weeks")
+    return missed
+
+
+def resume_missed(cycle: ChallengeCycle, today: date | None = None) -> int | None:
+    """Pause the calendar: shift week dates so the first missed week is current."""
+    missed = missed_weeks(cycle, today)
+    if not missed:
+        return None
+    today = today or user_today(cycle.user)
+    first = missed[0]
+    dates = cycle.dates()
+    current_monday = monday_of(today)
+    shift_weeks = (current_monday - dates[first - 1]).days // 7
+    if shift_weeks <= 0:
+        return None
+    shifted = [
+        start + timedelta(weeks=shift_weeks) if index >= first - 1 else start
+        for index, start in enumerate(dates)
+    ]
+    cycle.week_dates = [start.isoformat() for start in shifted]
+    cycle.skipped_weeks = [
+        week for week in (cycle.skipped_weeks or []) if week < first
+    ]
+    flag_modified(cycle, "week_dates")
+    flag_modified(cycle, "skipped_weeks")
+    return first
+
+
+def gap_info(cycle: ChallengeCycle, today: date | None = None) -> dict | None:
+    missed = missed_weeks(cycle, today)
+    if not missed:
+        return None
+    return {
+        "weeks": missed,
+        "first": missed[0],
+        "last": missed[-1],
+        "start_date": cycle.week_start(missed[0]),
+        "end_date": cycle.week_end(missed[-1]),
     }
 
 

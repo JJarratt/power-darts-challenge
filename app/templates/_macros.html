@@ -22,11 +22,11 @@
   <div class="meter-caption"><span>{{ value|num }}</span><span>{{ maximum|num if maximum else '—' }}</span></div>
 {%- endmacro %}
 
-{% macro week_tile(entry, current_week=None, locked=False, cycle=None) -%}
+{% macro week_tile(entry, current_week=None, locked=False, cycle=None, skipped=False) -%}
   {% set game = entry.game %}
   <a class="week-tile {{ 'is-played' if entry.played }} {{ 'is-current' if current_week == entry.week }} {{ 'is-locked' if locked }}"
      href="{{ url_for('main.week', week=entry.week, cycle=cycle.id if cycle else None) }}">
-    <span class="sr-only">Week {{ entry.week }},{% if locked %} locked{% endif %}</span>
+    <span class="sr-only">Week {{ entry.week }},{% if skipped %} skipped{% elif locked %} locked{% endif %}</span>
     <span class="week-tile-top">
       <span class="week-tile-num">{{ '%02d'|format(entry.week) }}</span>
       <span class="week-tile-cycle">P{{ entry.phase }}</span>
@@ -37,7 +37,7 @@
       {% if entry.played %}
         <strong>{{ entry.best_points }}</strong><small>{% if game.max_points %}/{{ game.max_points }}{% endif %}</small>
       {% elif locked %}
-        <em class="lock-text"><span aria-hidden="true">🔒</span> Locked</em>
+        <em class="lock-text">{% if skipped %}<span aria-hidden="true">⏭</span> Skipped{% else %}<span aria-hidden="true">🔒</span> Locked{% endif %}</em>
       {% else %}
         <em>Play</em>
       {% endif %}

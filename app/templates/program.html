@@ -16,8 +16,9 @@
     {% for entry in entries %}
       {% set phase_locked = entry.phase != current_phase %}
       {% set gate_locked = entry.week != snapshot.current_week and not snapshot.unlocked_today %}
-      {% set locked = is_current and (phase_locked or gate_locked) %}
-      {{ week_tile(entry, snapshot.current_week if is_current else None, locked, cycle) }}
+      {% set skipped = is_current and entry.week in (cycle.skipped_weeks or []) %}
+      {% set locked = is_current and (skipped or phase_locked or gate_locked) %}
+      {{ week_tile(entry, snapshot.current_week if is_current else None, locked, cycle, skipped) }}
     {% endfor %}
   </div>
 </section>
