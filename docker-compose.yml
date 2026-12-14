@@ -9,6 +9,7 @@ services:
       - .env
     environment:
       DATABASE_URL: sqlite:////app/data/app.db
+      TZ: ${TZ:-UTC}
     volumes:
       - ./data:/app/data
     healthcheck:

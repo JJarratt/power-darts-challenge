@@ -54,11 +54,13 @@ jobs:
             -e ADMIN_PASSWORD=ci-only-password \
             -e ADMIN_USERNAME=ci \
             -e SESSION_COOKIE_SECURE=0 \
+            -e TZ=Pacific/Kiritimati \
             power-darts-challenge:ci
           for attempt in $(seq 1 30); do
             if curl -fsS http://127.0.0.1:8000/healthz; then
               echo "healthy after ${attempt} attempt(s)"
               curl -fsS http://127.0.0.1:8000/login | grep -q "Power Darts Challenge"
+              docker exec pdc-ci python -c "import datetime; from zoneinfo import ZoneInfo; print(datetime.datetime.now(ZoneInfo('Pacific/Kiritimati')).date())"
               exit 0
             fi
             sleep 2

@@ -134,9 +134,13 @@ ADMIN_EMAIL=you@example.com
 ADMIN_PASSWORD=<a real password; only used on first run>
 ADMIN_USERNAME=admin
 SESSION_COOKIE_SECURE=0
+TZ=Europe/London
 ```
 
 Keep `SESSION_COOKIE_SECURE=0` for plain HTTP; set it to `1` behind HTTPS.
+Set `TZ` to your local IANA timezone (for example `Europe/London`,
+`Australia/Sydney` or `America/New_York`): the daily gate and Monday week
+changes follow it. Left unset, the boundary is midnight UTC.
 `.env` and `data/` are gitignored, so they never leave your machine.
 
 The container runs as uid 10001, which is why `data` needs the `chown` above.
