@@ -16,7 +16,7 @@ from sqlalchemy import func
 from .cycles import current_week, game_for_cycle_week, weekly_unlocked
 from .extensions import db
 from .games import ALL_GAMES, GAMES, GAME_BY_SLUG, Game
-from .models import ChallengeCycle, PlaySession, User
+from .models import ChallengeCycle, PlaySession, User, user_today
 
 
 @dataclass(frozen=True)
@@ -405,7 +405,7 @@ def build_snapshot(
     ``sessions`` lets a view pre-filter the attempts (for example by dart set).
     ``include_series`` is only switched on by Progress, which draws charts.
     """
-    today = today or date.today()
+    today = today or user_today(user)
     if sessions is None:
         sessions = load_sessions(user.id)
     sessions = _facts(sessions)

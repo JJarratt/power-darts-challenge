@@ -59,6 +59,7 @@ jobs:
             if curl -fsS http://127.0.0.1:8000/healthz; then
               echo "healthy after ${attempt} attempt(s)"
               curl -fsS http://127.0.0.1:8000/login | grep -q "Power Darts Challenge"
+              docker exec pdc-ci python -c "from zoneinfo import ZoneInfo; ZoneInfo('Europe/London'); print('tzdata ok')"
               exit 0
             fi
             sleep 2

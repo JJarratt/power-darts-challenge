@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import time
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError, available_timezones
 
 from flask import Blueprint, flash, redirect, render_template, request, url_for
 from flask_login import current_user, login_required, login_user, logout_user
@@ -25,6 +26,7 @@ from .models import (
     PlaySession,
     User,
     username_taken,
+    user_today,
     utcnow,
 )
 from .themes import THEME_BY_SLUG
@@ -236,7 +238,9 @@ def change_password():
             return redirect(url_for("main.home"))
 
     reset_form = ResetChallengeForm()
-    reset_form.start_date.data = reset_form.start_date.data or next_monday()
+    reset_form.start_date.data = reset_form.start_date.data or next_monday(
+        user_today(current_user)
+    )
     cycle = current_user.cycle_on()
     return render_template(
         "change_password.html",
@@ -245,6 +249,7 @@ def change_password():
         cycle=cycle,
         dart_form=DartSetForm(),
         dart_sets=_ordered_dart_sets(current_user),
+        timezones=sorted(available_timezones()),
     )
 
 
@@ -271,6 +276,21 @@ def change_username():
         return redirect(url_for("auth.change_password") + "#profile")
     flash("Username updated.", "success")
     return redirect(url_for("auth.change_password") + "#profile")
+
+
+@bp.post("/account/timezone")
+@login_required
+def change_timezone():
+    name = (request.form.get("timezone") or "").strip()
+    try:
+        ZoneInfo(name)
+    except (ZoneInfoNotFoundError, ValueError):
+        flash("Choose a valid timezone.", "error")
+        return redirect(url_for("auth.change_password") + "#timezone")
+    current_user.timezone = name
+    db.session.commit()
+    flash("Timezone saved.", "success")
+    return redirect(url_for("auth.change_password") + "#timezone")
 
 
 @bp.post("/account/theme")

@@ -154,7 +154,11 @@ def _verify_schema() -> None:
             f"{sorted(missing)}; run `flask migrate` before starting the web process."
         )
     user_columns = {column["name"] for column in inspector.get_columns("users")}
-    if "session_token" not in user_columns or "outchart_routes" not in user_columns:
+    if (
+        "session_token" not in user_columns
+        or "outchart_routes" not in user_columns
+        or "timezone" not in user_columns
+    ):
         raise RuntimeError(
             "Database schema is out of date; run `flask migrate` before "
             "starting the web process."
@@ -210,6 +214,11 @@ def _ensure_schema() -> None:
         statements.append(
             "ALTER TABLE users ADD COLUMN outchart_routes "
             "JSON NOT NULL DEFAULT '{}'"
+        )
+    if "timezone" not in user_columns:
+        statements.append(
+            "ALTER TABLE users ADD COLUMN timezone "
+            "VARCHAR(64) NOT NULL DEFAULT 'UTC'"
         )
 
     session_columns = {
