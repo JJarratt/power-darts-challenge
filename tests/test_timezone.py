@@ -73,6 +73,21 @@ def test_saved_attempt_uses_the_users_today(app, admin_client, monkeypatch):
         assert PlaySession.query.one().played_at == date(2026, 12, 14)
 
 
+def test_timezone_clock_markup_shows_the_saved_zone(app, admin_client):
+    page = admin_client.get("/account/password#timezone")
+    assert page.status_code == 200
+    assert b"data-timezone-clock" in page.data
+    assert b'data-zone="UTC"' in page.data
+    assert b'data-hand="h"' in page.data
+    assert b"data-tz-date" in page.data
+
+    admin_client.post(
+        "/account/timezone", data={"timezone": "Europe/London"}, follow_redirects=True
+    )
+    page = admin_client.get("/account/password#timezone")
+    assert b'data-zone="Europe/London"' in page.data
+
+
 def test_migration_adds_timezone_defaulting_to_utc(app):
     with app.app_context():
         with db.engine.begin() as connection:

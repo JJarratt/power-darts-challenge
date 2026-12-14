@@ -976,6 +976,53 @@ button.outchart-row:focus-visible {
   font-size: 0.95rem;
   overflow-wrap: anywhere;
 }
+/* -- Timezone clock ------------------------------------------------------ */
+.timezone-head {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 12px;
+}
+.timezone-head h2 { justify-self: start; }
+.timezone-head .chip { justify-self: end; }
+.timezone-clock {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  justify-self: center;
+}
+.timezone-analog { width: 42px; height: 42px; flex: 0 0 auto; }
+.timezone-digital-stack {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+.timezone-digital {
+  font-family: var(--font-mono);
+  font-size: 21px;
+  font-weight: 700;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+.timezone-digital small { font-size: 13px; color: var(--purple); }
+.timezone-date {
+  font-family: var(--font-mono);
+  font-size: 13px;
+  color: var(--muted);
+  letter-spacing: .05em;
+  line-height: 1;
+}
+@media (max-width: 640px) {
+  .timezone-head { grid-template-columns: 1fr auto; }
+  .timezone-clock {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    justify-self: center;
+    margin-top: 4px;
+  }
+  .timezone-analog { width: 48px; height: 48px; }
+}
 .stat-neon .stat-value {
   background: var(--neon);
   -webkit-background-clip: text;
