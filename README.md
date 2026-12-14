@@ -17,8 +17,10 @@ just want to score.
 - **A daily gate.** Save a completed attempt at the current week's game first;
   the server then unlocks every challenge game in the current phase until
   midnight. Phase 2 stays locked until it begins by date, then Phase 1 locks.
-- **Bonus games.** Bob's 27 and Cricket Count Up, with their own PBs and
+- **Bonus games.** Bob's 27, Cricket Count Up and Bullseye Count Up, with their own PBs and
   history, outside the program.
+- **Outchart.** Every checkout from 170 down to 2, with your preferred
+  route per score — tap a score to cycle its alternatives.
 - **Dart sets and progress.** Track sets down to the gram, filter by set, and
   watch darts thrown, PBs and streaks build up.
 - **Yours to host.** Invite-only, Flask + SQLite, installable PWA, and three

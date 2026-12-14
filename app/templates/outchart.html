@@ -1,0 +1,76 @@
+{% extends "base.html" %}
+{% block title %}Outchart{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <div>
+    <p class="eyebrow">Reference</p>
+    <h1>Outchart</h1>
+    <p class="muted" style="margin: 0;">Tap a score with alternatives to cycle its route. A dot marks a custom choice.</p>
+  </div>
+</div>
+
+<div class="outchart-shell">
+  <nav class="outchart-pills" aria-label="Checkout bands">
+    {% for band in bands %}
+      <a class="pillbtn{% if loop.first %} is-active{% endif %}" href="#band-{{ band.anchor }}">{{ band.label }}</a>
+    {% endfor %}
+  </nav>
+
+  {% for band in bands %}
+    <section class="outchart-band" id="band-{{ band.anchor }}" data-band-label="{{ band.label }}" aria-label="Checkouts {{ band.label }}">
+      <h2 class="outchart-band-label">{{ band.label }}</h2>
+      <div class="outchart-rows">
+        {% for row in band.rows %}
+          {% set entry = row.entry %}
+          {% if entry.bogey %}
+            <div class="outchart-row is-bogey" id="out-{{ entry.score }}">
+              <span class="outchart-out">{{ entry.score }}</span>
+              <span class="outchart-noout">— no out</span>
+              <span aria-hidden="true"></span>
+            </div>
+          {% elif row.tappable %}
+            <form method="post" action="{{ url_for('main.cycle_outchart', score=entry.score) }}" data-outchart-cycle>
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <button class="outchart-row is-tappable" id="out-{{ entry.score }}" type="submit"
+                      data-score="{{ entry.score }}" data-index="{{ row.index }}"
+                      aria-label="{{ entry.score }}, {{ row.route|join(' ') }}. Activate to change route.">
+                <span class="outchart-out">{{ entry.score }}</span>
+                <span class="outchart-route">
+                  {% for token in row.route %}
+                    <span class="dart is-{{ token_kind(token) }}">{{ token }}</span>
+                  {% endfor %}
+                  {% for _ in range(3 - row.route|length) %}
+                    <span class="dart is-empty" aria-hidden="true"></span>
+                  {% endfor %}
+                </span>
+                <span class="outchart-dot"{% if not row.custom %} hidden{% endif %} data-custom-dot aria-hidden="true"></span>
+              </button>
+            </form>
+          {% else %}
+            <div class="outchart-row" id="out-{{ entry.score }}" data-score="{{ entry.score }}" data-index="0"
+                 aria-label="{{ entry.score }}, {{ row.route|join(' ') }}">
+              <span class="outchart-out">{{ entry.score }}</span>
+              <span class="outchart-route">
+                {% for token in row.route %}
+                  <span class="dart is-{{ token_kind(token) }}">{{ token }}</span>
+                {% endfor %}
+                {% for _ in range(3 - row.route|length) %}
+                  <span class="dart is-empty" aria-hidden="true"></span>
+                {% endfor %}
+              </span>
+              <span class="outchart-dot" hidden aria-hidden="true"></span>
+            </div>
+          {% endif %}
+        {% endfor %}
+      </div>
+    </section>
+  {% endfor %}
+</div>
+
+<p id="outchart-status" class="sr-only" role="status" aria-live="polite"></p>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/outchart.js') }}" defer></script>
+{% endblock %}

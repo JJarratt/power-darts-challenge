@@ -86,6 +86,19 @@
   --glow-cyan: 0 0 26px rgb(var(--cyan-rgb) / 0.35);
   --glow-purple: 0 0 30px rgb(var(--purple-rgb) / 0.35);
 
+  /* Outchart dart pills */
+  --oc-out-a: #5b6be8;
+  --oc-out-b: #8257c9;
+  --oc-out-fg: #fff;
+  --oc-treble-bg: #c63a4a;
+  --oc-treble-fg: #fff;
+  --oc-double-bg: #f4f2ee;
+  --oc-double-fg: #20222e;
+  --oc-single-bg: #3b3f55;
+  --oc-single-fg: #ececf5;
+  --oc-bull-bg: #f4f2ee;
+  --oc-bull-fg: #20222e;
+
   --font-ui: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-display: "Orbitron", "Inter", ui-sans-serif, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
@@ -117,6 +130,18 @@
   --white: #f2f5f2;
   --red-soft: #ff9d94;
   --red-pale: #ffe0db;
+
+  --oc-out-a: #007a2e;
+  --oc-out-b: #0f9d3c;
+  --oc-out-fg: #04170a;
+  --oc-treble-bg: #b32a20;
+  --oc-treble-fg: #fff;
+  --oc-double-bg: #e9f6e6;
+  --oc-double-fg: #0b160c;
+  --oc-single-bg: #1d2a20;
+  --oc-single-fg: #e7f2e4;
+  --oc-bull-bg: #e9f6e6;
+  --oc-bull-fg: #0b160c;
 }
 
 /* -- Steel theme (light) ------------------------------------------------- */
@@ -158,6 +183,18 @@
   --glow-pink: 0 0 26px rgb(37 99 168 / 0.18);
   --glow-cyan: 0 0 26px rgb(59 130 246 / 0.18);
   --glow-purple: 0 0 30px rgb(20 35 66 / 0.16);
+
+  --oc-out-a: #142342;
+  --oc-out-b: #1e5a8a;
+  --oc-out-fg: #fff;
+  --oc-treble-bg: #b42318;
+  --oc-treble-fg: #fff;
+  --oc-double-bg: #ffffff;
+  --oc-double-fg: #142342;
+  --oc-single-bg: #e3ebf5;
+  --oc-single-fg: #22314f;
+  --oc-bull-bg: #142342;
+  --oc-bull-fg: #fff;
 }
 
 /* Light theme finishing touches: cooler scene, readable form edges. */
@@ -720,6 +757,166 @@ small {
 }
 .trend-down {
   color: var(--red);
+}
+
+/** Outchart mobile-first reference (bands, equal-width rows, dart pills,
+ * custom dots). Desktop centers the compact card at 430px. */
+.outchart-shell {
+  width: min(100%, 430px);
+  margin: 0 auto;
+}
+.outchart-pills {
+  position: sticky;
+  top: 3.45rem;
+  z-index: 15;
+  display: flex;
+  gap: 6px;
+  width: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding: 11px 0 9px;
+  background: linear-gradient(var(--bg) 72%, transparent);
+}
+.outchart-pills::-webkit-scrollbar { display: none; }
+.outchart-pills .pillbtn {
+  flex: 0 0 auto;
+  padding: 8px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: .02em;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.outchart-pills .pillbtn.is-active {
+  border-color: var(--purple);
+  color: var(--text);
+  background: color-mix(in srgb, var(--purple-rgb) 12%, var(--surface));
+}
+.outchart-band { margin-top: 16px; scroll-margin-top: 7rem; }
+.outchart-band-label {
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  letter-spacing: .22em;
+  text-transform: uppercase;
+  color: var(--muted);
+  margin: 0 0 8px 2px;
+  font-weight: 600;
+}
+.outchart-rows { display: grid; gap: 6px; }
+.outchart-row {
+  display: grid;
+  grid-template-columns: 52px minmax(0, 1fr) 8px;
+  gap: 9px;
+  align-items: center;
+  width: 100%;
+  min-height: 47px;
+  padding: 7px 10px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  scroll-margin-top: 7rem;
+}
+button.outchart-row.is-tappable { cursor: pointer; }
+button.outchart-row.is-tappable:hover { border-color: var(--purple); }
+button.outchart-row:focus-visible {
+  outline: 2px solid var(--cyan);
+  outline-offset: 2px;
+}
+.outchart-row.is-bogey { opacity: .72; }
+.outchart-out {
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: 14px;
+  text-align: center;
+  border-radius: 9px;
+  padding: 7px 0;
+  background: var(--oc-out-a);
+  color: var(--oc-out-fg);
+  letter-spacing: .02em;
+}
+.outchart-rows .outchart-row:nth-child(odd) .outchart-out { background: var(--oc-out-b); }
+.outchart-rows .outchart-row.is-bogey .outchart-out {
+  background: var(--surface-2);
+  color: var(--muted);
+}
+.outchart-route {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  align-items: center;
+  width: 100%;
+}
+.outchart-route .dart {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-width: 0;
+  padding: 9px 4px;
+  border-radius: 8px;
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: 12.5px;
+  letter-spacing: .02em;
+  line-height: 1;
+}
+.outchart-route .dart.is-t { background: var(--oc-treble-bg); color: var(--oc-treble-fg); }
+.outchart-route .dart.is-d {
+  background: var(--oc-double-bg);
+  color: var(--oc-double-fg);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--line-rgb) 65%, transparent);
+}
+.outchart-route .dart.is-s,
+.outchart-route .dart.is-s25 { background: var(--oc-single-bg); color: var(--oc-single-fg); }
+.outchart-route .dart.is-bull {
+  background: var(--oc-bull-bg);
+  color: var(--oc-bull-fg);
+  font-size: 10.5px;
+  letter-spacing: .08em;
+}
+.outchart-route .dart.is-empty {
+  background: color-mix(in srgb, var(--surface-2-rgb) 55%, transparent);
+  border: 1px dashed color-mix(in srgb, var(--line-rgb) 90%, transparent);
+}
+.outchart-noout {
+  color: var(--muted);
+  font-size: 12px;
+  font-style: italic;
+  font-family: var(--font-mono);
+}
+.outchart-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--pink);
+  justify-self: center;
+}
+@media (min-width: 721px) {
+  .outchart-shell {
+    margin-top: 8px;
+    border: 1px solid var(--line);
+    border-radius: 22px;
+    background: color-mix(in srgb, var(--surface-rgb) 58%, transparent);
+    box-shadow: var(--shadow);
+    padding: 14px 16px 16px;
+  }
+  .outchart-pills { position: static; background: transparent; padding: 4px 0 12px; gap: 7px; }
+  .outchart-pills .pillbtn { font-size: 11.5px; padding: 9px 14px; }
+  .outchart-row { grid-template-columns: 60px minmax(0, 1fr) 10px; min-height: 54px; padding: 8px 12px; }
+  .outchart-out { font-size: 16px; }
+  .outchart-route .dart { font-size: 14px; padding: 9px 6px; }
+  .outchart-dot { width: 7px; height: 7px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .outchart-pills { scroll-behavior: auto; }
 }
 
 /* -- Stats --------------------------------------------------------------- */
