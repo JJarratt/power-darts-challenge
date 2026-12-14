@@ -11,15 +11,11 @@
 </div>
 
 <div class="outchart-shell">
-  <div class="outchart-pills-bar">
-    <button class="pillbtn-arrow" type="button" data-pill-scroll="-1" aria-label="Scroll checkout bands left">‹</button>
-    <nav class="outchart-pills" aria-label="Checkout bands">
-      {% for band in bands|reverse %}
-        <a class="pillbtn{% if band.label == '170–160' %} is-active{% endif %}" href="#band-{{ band.anchor }}">{{ band.label }}</a>
-      {% endfor %}
-    </nav>
-    <button class="pillbtn-arrow" type="button" data-pill-scroll="1" aria-label="Scroll checkout bands right">›</button>
-  </div>
+  <nav class="outchart-pills" aria-label="Checkout bands">
+    {% for band in bands|reverse %}
+      <a class="pillbtn{% if band.label == '170–160' %} is-active{% endif %}" href="#band-{{ band.anchor }}">{{ band.label }}</a>
+    {% endfor %}
+  </nav>
 
   {% for band in bands %}
     <section class="outchart-band" id="band-{{ band.anchor }}" data-band-label="{{ band.label }}" aria-label="Checkouts {{ band.label }}">
