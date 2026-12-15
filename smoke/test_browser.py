@@ -176,9 +176,19 @@ def test_admin_can_download_database_export(page, base_url):
 
 def test_double_trouble_shows_checkout_stats(page, base_url):
     page.goto(f"{base_url}/week/1")
-    expect(page.locator(".stat-label", has_text="Average doubles")).to_be_visible()
-    expect(page.locator(".stat-label", has_text="Checkout")).to_be_visible()
-    expect(page.locator(".stat-value--nowrap")).to_contain_text("0/300")
+    labels = [
+        text.strip().lower()
+        for text in page.locator(".stat-grid--checkout .stat-label").all_inner_texts()
+    ]
+    assert labels == ["checkout", "average doubles", "all-time best", "last played"]
+    all_time = page.locator(".stat", has_text="All-time best").locator(
+        ".stat-value--nowrap"
+    )
+    expect(all_time).to_contain_text("0/300")
+    last_played = page.locator(".stat", has_text="Last played").locator(
+        ".stat-value--nowrap"
+    )
+    expect(last_played).not_to_be_empty()
     expect(page.get_by_text("Best double:")).to_have_count(0)
 
     page.goto(f"{base_url}/play/1")

@@ -227,6 +227,13 @@ def test_double_trouble_week_shows_checkout_stats_and_callouts(app, admin_client
     page = admin_client.get("/week/1")
     assert b"Average doubles" in page.data
     assert b"Checkout" in page.data
+    assert b"stat-grid--checkout" in page.data
+    assert (
+        page.data.index(b"Checkout")
+        < page.data.index(b"Average doubles")
+        < page.data.index(b"All-time best")
+        < page.data.index(b"Last played")
+    )
     assert b"49%" in page.data
     assert b"stat-value--nowrap" in page.data
     assert b"Best double: D1" in page.data
@@ -236,6 +243,12 @@ def test_double_trouble_week_shows_checkout_stats_and_callouts(app, admin_client
 
     play = admin_client.get("/play/1")
     assert b"Checkout 49%" in play.data
+
+
+def test_last_played_date_filter_uses_month_first_format(app):
+    assert app.jinja_env.filters["datefmt_mdy"](date(2026, 12, 14)) == "Dec 14 2026"
+    assert app.jinja_env.filters["datefmt_mdy"](date(2026, 3, 5)) == "Mar 5 2026"
+    assert app.jinja_env.filters["datefmt_mdy"](None) is None
 
 
 def test_double_trouble_tied_best_uses_plural_wording(app, admin_client):
