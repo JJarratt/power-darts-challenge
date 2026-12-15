@@ -195,6 +195,23 @@ def test_double_trouble_shows_checkout_stats(page, base_url):
     expect(page.locator("#checkout-chip")).to_contain_text("Checkout 0%")
 
 
+def test_late_games_show_special_week_stats_tiles(page, base_url):
+    expected = {
+        10: ["171s", "average trebles", "all-time best", "last played"],
+        11: ["miss rate", "average bullseyes", "all-time best", "last played"],
+        12: ["180s", "average trebles", "all-time best", "last played"],
+    }
+    for week, labels in expected.items():
+        page.goto(f"{base_url}/week/{week}")
+        actual = [
+            text.strip().lower()
+            for text in page.locator(
+                ".stat-grid--checkout .stat-label"
+            ).all_inner_texts()
+        ]
+        assert actual == labels
+
+
 def test_bobs27_checkout_chip_on_card_and_play(page, base_url):
     page.goto(f"{base_url}/games")
     card = page.locator("article.game-card", has_text="Bob's 27")
