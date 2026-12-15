@@ -195,6 +195,15 @@ def test_double_trouble_shows_checkout_stats(page, base_url):
     expect(page.locator("#checkout-chip")).to_contain_text("Checkout 0%")
 
 
+def test_bobs27_checkout_chip_on_card_and_play(page, base_url):
+    page.goto(f"{base_url}/games")
+    card = page.locator("article.game-card", has_text="Bob's 27")
+    expect(card).to_contain_text("Checkout 0%")
+
+    page.goto(f"{base_url}/play/game/bobs-27")
+    expect(page.locator("#checkout-chip")).to_contain_text("Checkout 0%")
+
+
 def test_outchart_tap_to_cycle_persists(page, base_url):
     page.goto(f"{base_url}/outchart")
     # Pills run ascending and start scrolled fully left (2–32 tappable),

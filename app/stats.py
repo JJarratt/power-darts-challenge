@@ -18,10 +18,8 @@ from .extensions import db
 from .games import ALL_GAMES, GAMES, GAME_BY_SLUG, Game
 from .models import ChallengeCycle, PlaySession, User, user_today
 
-# Games 1-3 share a per-dart opportunity model for the checkout summary.
-CHECKOUT_GAME_SLUGS = frozenset(
-    {"double-trouble", "sweet-16", "tops-and-tens"}
-)
+# Only Double Trouble records exact double attempts for a checkout summary.
+CHECKOUT_GAME_SLUGS = frozenset({"double-trouble"})
 
 
 @dataclass(frozen=True)
@@ -260,6 +258,52 @@ def double_trouble_target_stats(user_id: int, game: Game) -> dict | None:
     return {"best": best, "opportunity": opportunity, "attempts": attempts}
 
 
+def bobs27_checkout_stats(user_id: int, game: Game) -> dict:
+    """All-time checkout percentages for Bob's 27 by variant and combined.
+
+    Hits are D1-D20 hits (bull rounds are excluded); opportunities are three
+    darts for each double round actually played, so early Classic busts count
+    only the rounds reached.
+    """
+    sessions = PlaySession.query.filter_by(
+        user_id=user_id, game_slug=game.slug
+    ).all()
+    variants = {
+        variant.key: {"hits": 0, "opportunities": 0}
+        for variant in game.variants
+    }
+    combined = {"hits": 0, "opportunities": 0}
+    for session in sessions:
+        visits = session.visits or []
+        double_rounds = min(len(visits), 20)
+        hits = sum(
+            value
+            for value in visits[:20]
+            if isinstance(value, int) and not isinstance(value, bool)
+        )
+        opportunities = double_rounds * game.darts_per_visit
+        combined["hits"] += hits
+        combined["opportunities"] += opportunities
+        bucket = variants.get(session.variant or game.default_variant)
+        if bucket is not None:
+            bucket["hits"] += hits
+            bucket["opportunities"] += opportunities
+
+    def pct(bucket: dict) -> int:
+        return (
+            round(bucket["hits"] / bucket["opportunities"] * 100)
+            if bucket["opportunities"]
+            else 0
+        )
+
+    return {
+        "pct": pct(combined),
+        "hits": combined["hits"],
+        "opportunities": combined["opportunities"],
+        "variant_pcts": {key: pct(bucket) for key, bucket in variants.items()},
+    }
+
+
 def game_stats(
     game: Game,
     sessions: list[AttemptFact],
@@ -284,6 +328,11 @@ def game_stats(
         "best_points": best.points if best else 0,
         "best_secondary": best.secondary if best else 0,
         "average": round(sum(s.points for s in gs) / len(gs), 1) if gs else 0,
+        "average_secondary": round(
+            sum(s.secondary for s in gs) / len(gs), 1
+        )
+        if gs
+        else 0.0,
         "checkout": _checkout_stats(game, gs),
         "last_played": ordered[-1].played_at if ordered else None,
         "series": [
@@ -310,6 +359,11 @@ def game_stats(
             )
             if v_sessions
             else 0,
+            "average_secondary": round(
+                sum(s.secondary for s in v_sessions) / len(v_sessions), 1
+            )
+            if v_sessions
+            else 0.0,
             "last_played": v_ordered[-1].played_at if v_ordered else None,
             "series": [
                 (s.played_at, s.points, s.id) for s in v_ordered

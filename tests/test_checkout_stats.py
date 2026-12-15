@@ -10,6 +10,7 @@ from app.extensions import db
 from app.games import GAME_BY_SLUG
 from app.models import PlaySession, User
 from app.stats import (
+    bobs27_checkout_stats,
     double_trouble_target_stats,
     game_stats,
     load_sessions,
@@ -143,7 +144,7 @@ def test_no_attempts_has_no_double_summary(app):
 
 
 @pytest.mark.parametrize("slug", ["sweet-16", "tops-and-tens"])
-def test_checkout_summary_for_games_2_and_3(app, slug):
+def test_games_2_and_3_use_darts_thrown_and_average_secondary(app, slug):
     with app.app_context():
         user = _admin()
         visits = [2] * 20
@@ -154,10 +155,61 @@ def test_checkout_summary_for_games_2_and_3(app, slug):
             GAME_BY_SLUG[slug],
             load_sessions(user.id, game_slug=slug),
         )
-        assert stats["checkout"] == {
-            "attempts": 1,
-            "hits": 40,
-            "opportunities": 60,
-            "average": 40.0,
-            "pct": 67,
-        }
+        assert stats["checkout"] is None
+        assert stats["average_secondary"] == 40.0
+        assert stats["darts_thrown"] == 60
+
+
+def test_game_4_darts_thrown_counts_two_dart_finishes(app):
+    with app.app_context():
+        user = _admin()
+        visits = [2] + [0] * 19
+        _add_attempt(user, "two-dart-combinations", visits, 1)
+        db.session.commit()
+
+        stats = game_stats(
+            GAME_BY_SLUG["two-dart-combinations"],
+            load_sessions(user.id, game_slug="two-dart-combinations"),
+        )
+        assert stats["checkout"] is None
+        assert stats["average_secondary"] == 1.0
+        assert stats["darts_thrown"] == 59
+
+
+def test_bobs27_checkout_is_variant_specific_and_combined(app):
+    with app.app_context():
+        user = _admin()
+        game = GAME_BY_SLUG["bobs-27"]
+        db.session.add(
+            PlaySession(
+                user_id=user.id,
+                game_slug="bobs-27",
+                mode="bonus",
+                variant="classic",
+                played_at=date(2026, 1, 5),
+                points=0,
+                secondary=5,
+                visits=[2, 0, 3],
+                darts_thrown=9,
+            )
+        )
+        db.session.add(
+            PlaySession(
+                user_id=user.id,
+                game_slug="bobs-27",
+                mode="bonus",
+                variant="negative",
+                played_at=date(2026, 1, 6),
+                points=0,
+                secondary=40,
+                visits=[2] * 20 + [3],
+                darts_thrown=63,
+            )
+        )
+        db.session.commit()
+
+        summary = bobs27_checkout_stats(user.id, game)
+        assert summary["pct"] == 65
+        assert summary["hits"] == 45
+        assert summary["opportunities"] == 69
+        assert summary["variant_pcts"] == {"classic": 56, "negative": 67}
