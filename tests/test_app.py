@@ -166,6 +166,29 @@ def test_steel_light_theme(app, admin_client):
     assert b'value="steel"' in account.data
 
 
+def test_settings_layout_groups_profile_and_password_at_the_bottom(admin_client):
+    page = admin_client.get("/account/password")
+    assert page.status_code == 200
+    html = page.data
+    markers = (
+        b'id="appearance"',
+        b'id="dart-sets"',
+        b'id="timezone"',
+        b'id="challenge-cycle"',
+        b'id="profile"',
+        b'id="change-password"',
+    )
+    positions = [html.index(marker) for marker in markers]
+    assert positions == sorted(positions)
+
+    actions_start = html.index(b'id="account-actions"')
+    assert html.index(b'id="challenge-cycle"') < actions_start
+    profile_at = html.index(b'id="profile"', actions_start)
+    password_at = html.index(b'id="change-password"', actions_start)
+    assert profile_at < password_at
+    assert b'<div class="section grid-2" id="account-actions">' in html
+
+
 def test_save_session_scores_server_side(app, admin_client):
     payload = {"week": 1, "visits": _perfect(3)}
     response = admin_client.post("/api/sessions", json=payload)

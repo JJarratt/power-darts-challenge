@@ -194,10 +194,20 @@ def test_outchart_tap_to_cycle_persists(page, base_url):
 
 
 def test_timezone_clock_follows_the_saved_zone(page, base_url):
+    import re
     from datetime import datetime
     from zoneinfo import ZoneInfo
 
     page.goto(f"{base_url}/account/password#timezone")
+    dart_sets = page.locator("#dart-sets").bounding_box()
+    timezone_panel = page.locator("#timezone").bounding_box()
+    cycle = page.locator("#challenge-cycle").bounding_box()
+    profile = page.locator("#profile").bounding_box()
+    password = page.locator("#change-password").bounding_box()
+    assert dart_sets["y"] < timezone_panel["y"] < cycle["y"] < profile["y"]
+    assert profile["x"] < password["x"]
+    assert abs(profile["y"] - password["y"]) < 5
+
     page.select_option("#timezone-select", "Pacific/Kiritimati")
     page.click("button:has-text('Save timezone')")
     page.wait_for_url(f"{base_url}/account/password#timezone")
@@ -205,13 +215,14 @@ def test_timezone_clock_follows_the_saved_zone(page, base_url):
     clock = page.locator("[data-timezone-clock]")
     expect(clock).to_have_attribute("data-zone", "Pacific/Kiritimati")
 
-    def minutes_of_day(text):
-        hours, minutes = text.split(":")[:2]
-        return int(hours) * 60 + int(minutes)
-
     shown = page.locator(".timezone-digital").inner_text()
+    match = re.search(r"(\d{1,2}):(\d{2}):(\d{2})\s*([AP]M)", shown)
+    assert match, shown
+    hour, minute, meridiem = int(match.group(1)), int(match.group(2)), match.group(4)
+    assert 1 <= hour <= 12
+    shown_minutes = (hour % 12 + (12 if meridiem == "PM" else 0)) * 60 + minute
+
     expected = datetime.now(ZoneInfo("Pacific/Kiritimati"))
-    shown_minutes = minutes_of_day(shown)
     expected_minutes = expected.hour * 60 + expected.minute
     assert abs(shown_minutes - expected_minutes) <= 1
 

@@ -1004,8 +1004,13 @@ button.outchart-row:focus-visible {
   font-weight: 700;
   line-height: 1;
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 .timezone-digital small { font-size: 13px; color: var(--purple); }
+.timezone-digital .timezone-meridiem {
+  margin-left: 4px;
+  letter-spacing: .04em;
+}
 .timezone-date {
   font-family: var(--font-mono);
   font-size: 13px;
