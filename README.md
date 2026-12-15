@@ -96,7 +96,8 @@ imports, and every game is covered by contract and golden-score tests.
 
 Cycle and all-time PBs, darts thrown, streaks, a per-set breakdown and a score
 chart for every routine. History adds filters for game, week, mode and dart
-set. There is no CSV export by design; these pages are the reporting surface.
+set. These pages are the reporting surface; admins can download an offline CSV
+archive of the core database tables from **Admin → Overview**.
 
 ## Themes
 
@@ -201,6 +202,9 @@ Caddy handles certificates automatically. With nginx, forward `Host`,
 - The database is `data/app.db` (SQLite, WAL mode); `DATABASE_URL` overrides it.
 - Back up by stopping the container and copying `data/`, or run
   `sqlite3 data/app.db ".backup 'backup.db'"` while it's live.
+- Admins can also download a ZIP of per-table CSVs from **Admin → Overview**.
+  It excludes password hashes, session tokens, invite links and login-throttle
+  data, and is intended for inspection/archival rather than database restore.
 - Deleting a player removes their cycles and attempts (database cascade).
 - Changes to the schema are additive and are applied by the container's
   one-off migration step. A fresh database is still the cleanest option from a
