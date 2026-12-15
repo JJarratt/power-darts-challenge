@@ -967,6 +967,48 @@ button.outchart-row:focus-visible {
   color: var(--muted);
   font-size: 0.75rem;
 }
+.stat-value--nowrap {
+  white-space: nowrap;
+  font-size: clamp(1.15rem, 2.1vw, 1.45rem);
+}
+.week-checkout-callouts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr));
+  gap: 0.75rem;
+}
+.checkout-callout {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  padding: 0.9rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+}
+.checkout-callout strong {
+  font-family: var(--font-display);
+  font-size: 0.95rem;
+  letter-spacing: 0.02em;
+}
+.checkout-callout span {
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+}
+.checkout-callout.is-best {
+  border-color: rgb(var(--green-rgb) / 0.45);
+  background: rgb(var(--green-rgb) / 0.08);
+}
+.checkout-callout.is-best strong {
+  color: var(--green);
+}
+.checkout-callout.is-opportunity {
+  border-color: rgb(var(--red-rgb) / 0.45);
+  background: rgb(var(--red-rgb) / 0.08);
+}
+.checkout-callout.is-opportunity strong {
+  color: var(--red-soft);
+}
 /* -- Profile ------------------------------------------------------------- */
 .profile-grid {
   grid-template-columns: repeat(2, minmax(0, 1fr));

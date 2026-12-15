@@ -158,6 +158,17 @@ def test_player_can_save_and_route_is_locked_in(page, base_url):
     assert row.locator("a", has_text="Edit").count() == 0
 
 
+def test_double_trouble_shows_checkout_stats(page, base_url):
+    page.goto(f"{base_url}/week/1")
+    expect(page.locator(".stat-label", has_text="Average doubles")).to_be_visible()
+    expect(page.locator(".stat-label", has_text="Checkout")).to_be_visible()
+    expect(page.locator(".stat-value--nowrap")).to_contain_text("0/300")
+    expect(page.get_by_text("Best double:")).to_have_count(0)
+
+    page.goto(f"{base_url}/play/1")
+    expect(page.locator("#checkout-chip")).to_contain_text("Checkout 0%")
+
+
 def test_outchart_tap_to_cycle_persists(page, base_url):
     page.goto(f"{base_url}/outchart")
     # Pills run ascending and start scrolled fully left (2–32 tappable),

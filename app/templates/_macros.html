@@ -6,10 +6,10 @@
   </span>
 {%- endmacro %}
 
-{% macro stat(label, value, sub=None, tone='') -%}
+{% macro stat(label, value, sub=None, tone='', value_class='') -%}
   <div class="stat {{ 'stat-' ~ tone if tone else '' }}">
     <span class="stat-label">{{ label }}</span>
-    <strong class="stat-value">{{ value }}</strong>
+    <strong class="stat-value {{ value_class }}">{{ value }}</strong>
     {% if sub %}<span class="stat-sub">{{ sub }}</span>{% endif %}
   </div>
 {%- endmacro %}

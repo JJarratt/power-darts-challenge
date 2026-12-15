@@ -57,13 +57,37 @@
       </div>
     </div>
     <div class="stat-grid">
-      {{ stat('Game average', game_stats.average, 'points per attempt') }}
-      {{ stat('All-time best', game_stats.best_points ~ '/' ~ game.max_points, 'across every cycle and mode') }}
-      {{ stat('Max', game.max_secondary, game.secondary_label|lower) }}
-      {{ stat('Last played', game_stats.last_played|datefmt if game_stats.last_played else '—') }}
+      {% if game_stats.checkout %}
+        {{ stat('Average ' ~ game.secondary_label|lower, game_stats.checkout.average) }}
+        {{ stat('Checkout', game_stats.checkout.pct ~ '%') }}
+        {{ stat('All-time best', game_stats.best_points ~ '/' ~ game.max_points, value_class='stat-value--nowrap') }}
+        {{ stat('Last played', game_stats.last_played|datefmt if game_stats.last_played else '—') }}
+      {% else %}
+        {{ stat('Game average', game_stats.average, 'points per attempt') }}
+        {{ stat('All-time best', game_stats.best_points ~ '/' ~ game.max_points, 'across every cycle and mode') }}
+        {{ stat('Max', game.max_secondary, game.secondary_label|lower) }}
+        {{ stat('Last played', game_stats.last_played|datefmt if game_stats.last_played else '—') }}
+      {% endif %}
     </div>
   </div>
 </section>
+
+{% if target_stats and (target_stats.best or target_stats.opportunity) %}
+<div class="section week-checkout-callouts">
+  {% if target_stats.best %}
+    <div class="checkout-callout is-best">
+      <strong>Best double: {{ target_stats.best.target }} — {{ target_stats.best.pct }}%</strong>
+      <span>({{ target_stats.best.hits }} hits from {{ target_stats.best.opportunities }} darts)</span>
+    </div>
+  {% endif %}
+  {% if target_stats.opportunity %}
+    <div class="checkout-callout is-opportunity">
+      <strong>Opportunity: {{ target_stats.opportunity.target }} — {{ target_stats.opportunity.pct }}%</strong>
+      <span>({{ target_stats.opportunity.hits }} hits from {{ target_stats.opportunity.opportunities }} darts)</span>
+    </div>
+  {% endif %}
+</div>
+{% endif %}
 
 <section class="section">
   <div class="section-head">

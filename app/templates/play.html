@@ -110,8 +110,11 @@
           Save attempt
         </button>
       </div>
-      <div style="margin-top: 0.7rem;">
+      <div class="btn-row" style="margin-top: 0.7rem; align-items: center;">
         {{ pb_chip(pb_by_variant.get(initial_variant, 0), 'Game PB', '/' ~ game.max_points if game.max_points else None, 'pb-value') }}
+        {% if game_stats.checkout %}
+          <span class="chip chip-cyan" id="checkout-chip">Checkout {{ game_stats.checkout.pct }}%</span>
+        {% endif %}
       </div>
       <p class="muted mono" id="pb-caption" style="margin: 0.55rem 0 0; font-size: 0.68rem;">
         {% if game.variants %}Personal best for this variant.{% elif game.is_bonus %}Across every bonus attempt.{% else %}Across every cycle.{% endif %}
