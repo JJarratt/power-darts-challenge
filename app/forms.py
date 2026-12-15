@@ -72,12 +72,12 @@ class DartSetForm(FlaskForm):
     name = StringField(
         "Dart set",
         validators=[DataRequired(), Length(min=1, max=80)],
-        render_kw={"placeholder": "Target 22g", "autocomplete": "off"},
+        render_kw={"placeholder": "Black Widows", "autocomplete": "off"},
     )
     weight_grams = FloatField(
         "Weight (g)",
         validators=[Optional(), NumberRange(min=1, max=48)],
-        render_kw={"placeholder": "22", "inputmode": "decimal"},
+        render_kw={"placeholder": "23", "inputmode": "decimal"},
     )
     submit = SubmitField("Add dart set")
 

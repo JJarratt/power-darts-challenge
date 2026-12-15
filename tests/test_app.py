@@ -729,6 +729,12 @@ def _enable_sets(client):
     )
 
 
+def test_dart_set_form_placeholders(admin_client):
+    page = admin_client.get("/account/password")
+    assert b'placeholder="Black Widows"' in page.data
+    assert b'placeholder="23"' in page.data
+
+
 def test_dart_set_toggle_needs_a_set(admin_client):
     response = admin_client.post(
         "/account/darts/toggle", data={"enabled": "1"}, follow_redirects=True
