@@ -967,6 +967,9 @@ button.outchart-row:focus-visible {
   color: var(--muted);
   font-size: 0.75rem;
 }
+.stat-grid--checkout {
+  grid-template-columns: repeat(auto-fit, minmax(min(190px, 100%), 1fr));
+}
 .stat-value--nowrap {
   white-space: nowrap;
   font-size: clamp(1.15rem, 2.1vw, 1.45rem);

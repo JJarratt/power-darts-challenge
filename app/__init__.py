@@ -499,6 +499,12 @@ def _register_context(app: Flask) -> None:
             return value.strftime("%d %b %Y")
         return value
 
+    @app.template_filter("datefmt_mdy")
+    def format_date_mdy(value):
+        if isinstance(value, (date, datetime)):
+            return f"{value:%b} {value.day} {value:%Y}"
+        return value
+
     @app.template_filter("pct")
     def format_pct(value):
         try:
