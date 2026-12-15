@@ -836,7 +836,6 @@ button.outchart-row:focus-visible {
   outline: 2px solid var(--cyan);
   outline-offset: 2px;
 }
-.outchart-row.is-bogey { opacity: .72; }
 .outchart-out {
   font-family: var(--font-display);
   font-weight: 800;
@@ -849,10 +848,6 @@ button.outchart-row:focus-visible {
   letter-spacing: .02em;
 }
 .outchart-rows .outchart-row:nth-child(odd) .outchart-out { background: var(--oc-out-b); }
-.outchart-rows .outchart-row.is-bogey .outchart-out {
-  background: var(--surface-2);
-  color: var(--muted);
-}
 .outchart-route {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -891,12 +886,6 @@ button.outchart-row:focus-visible {
 .outchart-route .dart.is-empty {
   background: color-mix(in srgb, var(--surface-2-rgb) 55%, transparent);
   border: 1px dashed color-mix(in srgb, var(--line-rgb) 90%, transparent);
-}
-.outchart-noout {
-  color: var(--muted);
-  font-size: 12px;
-  font-style: italic;
-  font-family: var(--font-mono);
 }
 .outchart-dot {
   width: 6px;

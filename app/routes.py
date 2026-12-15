@@ -324,6 +324,8 @@ def outchart():
     for band in data.bands:
         rows = []
         for entry in band.entries:
+            if entry.bogey:
+                continue
             stored = preferences.get(str(entry.score))
             routes = entry.routes
             route = resolve_route(entry, stored)
