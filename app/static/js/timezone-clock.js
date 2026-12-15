@@ -9,6 +9,7 @@
   var hourEl = root.querySelector("[data-tz-h]");
   var minuteEl = root.querySelector("[data-tz-m]");
   var secondEl = root.querySelector("[data-tz-s]");
+  var meridiemEl = root.querySelector("[data-tz-ampm]");
   var dateEl = root.querySelector("[data-tz-date]");
   var hourHand = root.querySelector('[data-hand="h"]');
   var minuteHand = root.querySelector('[data-hand="m"]');
@@ -72,9 +73,10 @@
       };
     }
 
-    if (hourEl) hourEl.textContent = pad(values.hour);
+    if (hourEl) hourEl.textContent = String(values.hour % 12 || 12);
     if (minuteEl) minuteEl.textContent = pad(values.minute);
     if (secondEl) secondEl.textContent = pad(values.second);
+    if (meridiemEl) meridiemEl.textContent = values.hour < 12 ? "AM" : "PM";
     if (dateEl) dateEl.textContent = values.label;
 
     var hourAngle = (values.hour % 12) * 30 + values.minute * 0.5;

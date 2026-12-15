@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from datetime import date, datetime, timezone
 
 import pytest
@@ -80,12 +81,41 @@ def test_timezone_clock_markup_shows_the_saved_zone(app, admin_client):
     assert b'data-zone="UTC"' in page.data
     assert b'data-hand="h"' in page.data
     assert b"data-tz-date" in page.data
+    assert b"data-tz-ampm" in page.data
 
     admin_client.post(
         "/account/timezone", data={"timezone": "Europe/London"}, follow_redirects=True
     )
     page = admin_client.get("/account/password#timezone")
     assert b'data-zone="Europe/London"' in page.data
+
+
+def test_timezone_clock_uses_twelve_hour_time(app, admin_client, monkeypatch):
+    moment = datetime(2026, 1, 1, 0, 5, 9, tzinfo=timezone.utc)
+
+    class FixedDatetime(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return moment.astimezone(tz)
+
+    monkeypatch.setattr("app.auth.datetime", FixedDatetime)
+
+    page = admin_client.get("/account/password")
+    assert re.search(
+        rb"data-tz-h>12</span>:<span data-tz-m>05</span>"
+        rb"<small>:<span data-tz-s>09</span></small>"
+        rb'<small class="timezone-meridiem" data-tz-ampm>AM<',
+        page.data,
+    )
+
+    moment = datetime(2026, 1, 1, 17, 7, 3, tzinfo=timezone.utc)
+    page = admin_client.get("/account/password")
+    assert re.search(
+        rb"data-tz-h>5</span>:<span data-tz-m>07</span>"
+        rb"<small>:<span data-tz-s>03</span></small>"
+        rb'<small class="timezone-meridiem" data-tz-ampm>PM<',
+        page.data,
+    )
 
 
 def test_migration_adds_timezone_defaulting_to_utc(app):

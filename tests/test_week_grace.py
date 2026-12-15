@@ -10,7 +10,7 @@ from sqlalchemy import inspect, text
 from app import _ensure_schema, _verify_schema
 from app.cycles import ensure_cycle, monday_of
 from app.extensions import db
-from app.models import ChallengeCycle, PlaySession, User
+from app.models import ChallengeCycle, PlaySession, User, user_today
 
 
 def _admin_user() -> User:
@@ -52,7 +52,8 @@ def test_start_is_frozen_once_the_program_started(app):
 
 
 def test_first_challenge_save_marks_program_started(app, admin_client):
-    today = date.today()
+    with app.app_context():
+        today = user_today(_admin_user())
     bonus = admin_client.post(
         "/api/sessions",
         json={
