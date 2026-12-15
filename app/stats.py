@@ -18,6 +18,11 @@ from .extensions import db
 from .games import ALL_GAMES, GAMES, GAME_BY_SLUG, Game
 from .models import ChallengeCycle, PlaySession, User, user_today
 
+# Games 1-3 share a per-dart opportunity model for the checkout summary.
+CHECKOUT_GAME_SLUGS = frozenset(
+    {"double-trouble", "sweet-16", "tops-and-tens"}
+)
+
 
 @dataclass(frozen=True)
 class CycleRef:
@@ -185,6 +190,68 @@ def _best(sessions: list[AttemptFact], game: Game) -> AttemptFact | None:
     return max(sessions, key=lambda s: (s.points, s.secondary, -s.id))
 
 
+def _checkout_stats(game: Game, sessions: list[AttemptFact]) -> dict | None:
+    if game.slug not in CHECKOUT_GAME_SLUGS:
+        return None
+    attempts = len(sessions)
+    hits = sum(session.secondary for session in sessions)
+    opportunities = sum(session.darts_thrown for session in sessions)
+    return {
+        "attempts": attempts,
+        "hits": hits,
+        "opportunities": opportunities,
+        "average": round(hits / attempts, 1) if attempts else 0.0,
+        "pct": round(hits / opportunities * 100) if opportunities else 0,
+    }
+
+
+def double_trouble_target_stats(user_id: int, game: Game) -> dict | None:
+    """All-time per-double hit rates for Double Trouble.
+
+    The score pad stores one choice (0-3 hits) per target in ``visits``, so the
+    target breakdown can be derived without a schema change.
+    """
+    if game.slug != "double-trouble":
+        return None
+    targets = tuple(game.visit_targets)
+    sessions = PlaySession.query.filter_by(
+        user_id=user_id, game_slug=game.slug
+    ).all()
+    attempts = 0
+    hits = [0] * len(targets)
+    for session in sessions:
+        visits = session.visits or []
+        if len(visits) != len(targets):
+            continue
+        attempts += 1
+        for index, value in enumerate(visits):
+            if isinstance(value, int) and not isinstance(value, bool):
+                hits[index] += value
+    if attempts == 0:
+        return None
+
+    opportunities = attempts * game.darts_per_visit
+    rows = [
+        {
+            "target": target,
+            "hits": hits[index],
+            "opportunities": opportunities,
+            "pct": round(hits[index] / opportunities * 100)
+            if opportunities
+            else 0,
+        }
+        for index, target in enumerate(targets)
+    ]
+    best_hits = max(hits)
+    best = None
+    if best_hits > 0:
+        best = rows[hits.index(best_hits)]
+    min_hits = min(hits)
+    lowest = [index for index, value in enumerate(hits) if value == min_hits]
+    opportunity = rows[lowest[0]] if len(lowest) == 1 else None
+    return {"best": best, "opportunity": opportunity, "attempts": attempts}
+
+
 def game_stats(
     game: Game,
     sessions: list[AttemptFact],
@@ -209,6 +276,7 @@ def game_stats(
         "best_points": best.points if best else 0,
         "best_secondary": best.secondary if best else 0,
         "average": round(sum(s.points for s in gs) / len(gs), 1) if gs else 0,
+        "checkout": _checkout_stats(game, gs),
         "last_played": ordered[-1].played_at if ordered else None,
         "series": [
             (s.played_at, s.points, s.id) for s in ordered

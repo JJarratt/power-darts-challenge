@@ -57,6 +57,21 @@ def test_outchart_mobile_pills_are_full_bleed_and_follow_header_state():
     assert "site-header-hidden" in APP_JS
 
 
+def test_checkout_stats_use_nowrap_all_time_best_and_colour_callouts():
+    macros = (ROOT / "app/templates/_macros.html").read_text()
+    week = (ROOT / "app/templates/week.html").read_text()
+    play = (ROOT / "app/templates/play.html").read_text()
+    assert "value_class" in macros
+    assert "stat-value--nowrap" in week
+    assert "week-checkout-callouts" in week
+    assert "checkout-callout is-best" in week
+    assert "checkout-callout is-opportunity" in week
+    assert "checkout-chip" in play
+    assert ".stat-value--nowrap" in APP_CSS
+    assert ".checkout-callout.is-best" in APP_CSS
+    assert ".checkout-callout.is-opportunity" in APP_CSS
+
+
 def test_outchart_pill_ribbon_does_not_track_page_scroll():
     assert "IntersectionObserver" not in OUTCHART_JS
     assert "scrollPillIntoView" not in OUTCHART_JS

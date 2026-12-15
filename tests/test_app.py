@@ -211,6 +211,33 @@ def test_save_session_scores_server_side(app, admin_client):
     assert b"300" in page.data
 
 
+def test_double_trouble_week_shows_checkout_stats_and_callouts(app, admin_client):
+    first = [2] * 20
+    first[0] = 3
+    first[15] = 0
+    second = [1] * 20
+    second[0] = 2
+    second[15] = 0
+    for visits in (first, second):
+        response = admin_client.post(
+            "/api/sessions", json={"week": 1, "visits": visits}
+        )
+        assert response.status_code == 200, response.get_json()
+
+    page = admin_client.get("/week/1")
+    assert b"Average doubles" in page.data
+    assert b"Checkout" in page.data
+    assert b"49%" in page.data
+    assert b"stat-value--nowrap" in page.data
+    assert b"Best double: D1" in page.data
+    assert b"(5 hits from 6 darts)" in page.data
+    assert b"Opportunity: D16" in page.data
+    assert b"(0 hits from 6 darts)" in page.data
+
+    play = admin_client.get("/play/1")
+    assert b"Checkout 49%" in play.data
+
+
 def test_best_attempt_counts(app, admin_client):
     admin_client.post("/api/sessions", json={"week": 1, "visits": _perfect(0)})
     admin_client.post("/api/sessions", json={"week": 1, "visits": _perfect(2)})
