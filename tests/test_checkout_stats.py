@@ -61,32 +61,74 @@ def test_double_trouble_checkout_and_target_summary(app):
 
         targets = double_trouble_target_stats(user.id, game)
         assert targets["best"] == {
-            "target": "D1",
+            "targets": ["D1"],
             "hits": 5,
             "opportunities": 6,
             "pct": 83,
         }
         assert targets["opportunity"] == {
-            "target": "D16",
+            "targets": ["D16"],
             "hits": 0,
             "opportunities": 6,
             "pct": 0,
         }
 
 
-def test_double_opportunity_hides_when_the_lowest_targets_are_tied(app):
+def test_supplied_attempt_shows_three_tied_best_doubles(app):
     with app.app_context():
         user = _admin()
-        visits = [3] * 20
-        visits[0] = 1
-        visits[1] = 1
+        visits = [1, 1, 0, 0, 0, 2, 1, 1, 0, 1, 0, 2, 0, 1, 0, 0, 0, 0, 2, 0]
         _add_attempt(user, "double-trouble", visits, sum(visits))
         db.session.commit()
 
         targets = double_trouble_target_stats(
             user.id, GAME_BY_SLUG["double-trouble"]
         )
-        assert targets["best"]["target"] == "D3"
+        assert targets["best"] == {
+            "targets": ["D6", "D12", "D19"],
+            "hits": 2,
+            "opportunities": 3,
+            "pct": 67,
+        }
+        assert targets["opportunity"] is None
+
+
+@pytest.mark.parametrize("tie_count", [2, 3])
+def test_best_and_opportunity_ties_show_up_to_three_targets(app, tie_count):
+    with app.app_context():
+        user = _admin()
+        visits = [1] * 20
+        for index in range(tie_count):
+            visits[index] = 3
+            visits[19 - index] = 0
+        _add_attempt(user, "double-trouble", visits, sum(visits))
+        db.session.commit()
+
+        targets = double_trouble_target_stats(
+            user.id, GAME_BY_SLUG["double-trouble"]
+        )
+        best_names = [f"D{index + 1}" for index in range(tie_count)]
+        worst_names = [f"D{20 - index}" for index in range(tie_count)]
+        assert targets["best"]["targets"] == best_names
+        assert targets["best"]["pct"] == 100
+        assert targets["opportunity"]["targets"] == list(reversed(worst_names))
+        assert targets["opportunity"]["pct"] == 0
+
+
+def test_four_way_ties_hide_best_and_opportunity(app):
+    with app.app_context():
+        user = _admin()
+        visits = [1] * 20
+        for index in range(4):
+            visits[index] = 3
+            visits[19 - index] = 0
+        _add_attempt(user, "double-trouble", visits, sum(visits))
+        db.session.commit()
+
+        targets = double_trouble_target_stats(
+            user.id, GAME_BY_SLUG["double-trouble"]
+        )
+        assert targets["best"] is None
         assert targets["opportunity"] is None
 
 

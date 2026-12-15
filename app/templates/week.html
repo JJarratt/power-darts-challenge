@@ -76,13 +76,13 @@
 <div class="section week-checkout-callouts">
   {% if target_stats.best %}
     <div class="checkout-callout is-best">
-      <strong>Best double: {{ target_stats.best.target }} — {{ target_stats.best.pct }}%</strong>
+      <strong>Best double{{ 's' if target_stats.best.targets|length > 1 else '' }}: {{ target_stats.best.targets|join(', ') }} — {{ target_stats.best.pct }}%</strong>
       <span>({{ target_stats.best.hits }} hits from {{ target_stats.best.opportunities }} darts)</span>
     </div>
   {% endif %}
   {% if target_stats.opportunity %}
     <div class="checkout-callout is-opportunity">
-      <strong>Opportunity: {{ target_stats.opportunity.target }} — {{ target_stats.opportunity.pct }}%</strong>
+      <strong>{{ 'Opportunities' if target_stats.opportunity.targets|length > 1 else 'Opportunity' }}: {{ target_stats.opportunity.targets|join(', ') }} — {{ target_stats.opportunity.pct }}%</strong>
       <span>({{ target_stats.opportunity.hits }} hits from {{ target_stats.opportunity.opportunities }} darts)</span>
     </div>
   {% endif %}
