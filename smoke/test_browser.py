@@ -168,10 +168,13 @@ def test_outchart_tap_to_cycle_persists(page, base_url):
     expect(page.locator(".outchart-pills .pillbtn.is-active")).to_have_text("170–160")
     expect(page.locator("[data-pill-scroll]")).to_have_count(0)
 
-    # Tapping the first pill jumps straight to the low bands.
+    # Tapping the first pill jumps straight to the low bands; the ribbon stays
+    # at its initial position and selection rather than following the scroll.
     pills.first.click()
     page.wait_for_timeout(600)
     expect(page.locator("#out-32")).to_be_in_viewport()
+    expect(page.locator(".outchart-pills .pillbtn.is-active")).to_have_text("170–160")
+    assert page.evaluate("document.querySelector('.outchart-pills').scrollLeft") == 0
     page.evaluate("window.scrollTo(0, 0)")
 
     row = page.locator("#out-68")
