@@ -8,6 +8,7 @@ ROOT = Path(__file__).resolve().parent.parent
 APP_JS = (ROOT / "app/static/js/app.js").read_text()
 PLAY_JS = (ROOT / "app/static/js/play.js").read_text()
 APP_CSS = (ROOT / "app/static/css/app.css").read_text()
+OUTCHART_JS = (ROOT / "app/static/js/outchart.js").read_text()
 SERVICE_WORKER = (ROOT / "app/static/sw.js").read_text()
 TEMPLATES = list((ROOT / "app/templates").rglob("*.html"))
 
@@ -54,6 +55,12 @@ def test_outchart_mobile_pills_are_full_bleed_and_follow_header_state():
     assert "--outchart-sticky-top" in APP_CSS
     assert "--site-header-height" in APP_JS
     assert "site-header-hidden" in APP_JS
+
+
+def test_outchart_pill_ribbon_does_not_track_page_scroll():
+    assert "IntersectionObserver" not in OUTCHART_JS
+    assert "scrollPillIntoView" not in OUTCHART_JS
+    assert "data-band-label" not in OUTCHART_JS
 
 
 def test_gate_copy_is_phase_aware():
