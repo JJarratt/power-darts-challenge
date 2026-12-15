@@ -70,6 +70,17 @@ def test_every_score_in_the_40s_has_a_d20_route():
         assert any(route[-1] == "D20" for route in routes), score
 
 
+def test_50_prefers_single_10_double_20():
+    entry = chart().entries[50]
+    assert entry.default == ("S10", "D20")
+    assert entry.routes == (
+        ("S10", "D20"),
+        ("T10", "D10"),
+        ("S18", "D16"),
+    )
+    assert resolve_route(entry, 0) == ("S10", "D20")
+
+
 def test_37_has_a_single_1_d18_alternative():
     entry = chart().entries[37]
     assert ("S1", "D18") in entry.alternatives
