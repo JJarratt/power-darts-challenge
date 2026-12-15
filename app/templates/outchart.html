@@ -23,13 +23,7 @@
       <div class="outchart-rows">
         {% for row in band.rows %}
           {% set entry = row.entry %}
-          {% if entry.bogey %}
-            <div class="outchart-row is-bogey" id="out-{{ entry.score }}">
-              <span class="outchart-out">{{ entry.score }}</span>
-              <span class="outchart-noout">— no out</span>
-              <span aria-hidden="true"></span>
-            </div>
-          {% elif row.tappable %}
+          {% if row.tappable %}
             <form method="post" action="{{ url_for('main.cycle_outchart', score=entry.score) }}" data-outchart-cycle>
               <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
               <button class="outchart-row is-tappable" id="out-{{ entry.score }}" type="submit"

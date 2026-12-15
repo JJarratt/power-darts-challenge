@@ -167,6 +167,8 @@ def test_outchart_tap_to_cycle_persists(page, base_url):
     expect(pills.first).to_be_in_viewport()
     expect(page.locator(".outchart-pills .pillbtn.is-active")).to_have_text("170–160")
     expect(page.locator("[data-pill-scroll]")).to_have_count(0)
+    for bogey in (159, 162, 163, 165, 166, 168, 169):
+        expect(page.locator(f"#out-{bogey}")).to_have_count(0)
 
     # Tapping the first pill jumps straight to the low bands; the ribbon stays
     # at its initial position and selection rather than following the scroll.

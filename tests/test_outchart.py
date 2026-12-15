@@ -207,7 +207,9 @@ def test_outchart_page_renders_defaults_bogeys_and_nav(admin_client):
     assert b"S20" in row60 and b"D20" in row60
     assert b"is-empty" in row60
 
-    assert b"no out" in _row_segment(page.data, 159)
+    for bogey in chart().bogeys:
+        assert f'id="out-{bogey}"'.encode() not in page.data
+    assert b"no out" not in page.data
     assert b"Mock only" not in page.data
 
 
