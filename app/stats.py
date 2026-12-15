@@ -242,13 +242,21 @@ def double_trouble_target_stats(user_id: int, game: Game) -> dict | None:
         }
         for index, target in enumerate(targets)
     ]
+
+    def group(indices: list[int]) -> dict:
+        return {
+            "targets": [rows[index]["target"] for index in indices],
+            "hits": rows[indices[0]]["hits"],
+            "opportunities": opportunities,
+            "pct": rows[indices[0]]["pct"],
+        }
+
     best_hits = max(hits)
-    best = None
-    if best_hits > 0:
-        best = rows[hits.index(best_hits)]
+    highest = [index for index, value in enumerate(hits) if value == best_hits]
+    best = group(highest) if best_hits > 0 and len(highest) <= 3 else None
     min_hits = min(hits)
     lowest = [index for index, value in enumerate(hits) if value == min_hits]
-    opportunity = rows[lowest[0]] if len(lowest) == 1 else None
+    opportunity = group(lowest) if len(lowest) <= 3 else None
     return {"best": best, "opportunity": opportunity, "attempts": attempts}
 
 

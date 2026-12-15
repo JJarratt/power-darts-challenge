@@ -238,6 +238,19 @@ def test_double_trouble_week_shows_checkout_stats_and_callouts(app, admin_client
     assert b"Checkout 49%" in play.data
 
 
+def test_double_trouble_tied_best_uses_plural_wording(app, admin_client):
+    visits = [1, 1, 0, 0, 0, 2, 1, 1, 0, 1, 0, 2, 0, 1, 0, 0, 0, 0, 2, 0]
+    response = admin_client.post(
+        "/api/sessions", json={"week": 1, "visits": visits}
+    )
+    assert response.status_code == 200, response.get_json()
+    page = admin_client.get("/week/1")
+    assert b"Best doubles: D6, D12, D19 \xe2\x80\x94 67%" in page.data
+    assert b"(2 hits from 3 darts)" in page.data
+    assert b"Opportunity:" not in page.data
+    assert b"Opportunities:" not in page.data
+
+
 def test_best_attempt_counts(app, admin_client):
     admin_client.post("/api/sessions", json={"week": 1, "visits": _perfect(0)})
     admin_client.post("/api/sessions", json={"week": 1, "visits": _perfect(2)})
