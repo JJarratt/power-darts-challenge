@@ -56,4 +56,24 @@
     <a class="btn btn-primary" href="{{ url_for('admin.invites') }}">Create invite link</a>
   </div>
 </section>
+
+<section class="section panel" id="database-export">
+  <div class="section-head">
+    <h2 style="font-size: 1rem;">Database export</h2>
+    <span class="chip chip-soft">Admin only</span>
+  </div>
+  <p class="muted" style="font-size: 0.86rem;">
+    Download a ZIP containing one CSV per core table: players, cycles, dart sets,
+    attempts and invite metadata. Password hashes, session tokens, invite links and
+    login-throttle data are excluded. This is an inspection/archival export, not a
+    restore-ready database backup.
+  </p>
+  <p class="muted" style="font-size: 0.86rem;">
+    Treat the export securely — it contains player email addresses and complete play history.
+  </p>
+  <form method="post" action="{{ url_for('admin.export_database') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <button class="btn btn-primary" type="submit">Export database</button>
+  </form>
+</section>
 {% endblock %}

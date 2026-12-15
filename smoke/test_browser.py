@@ -158,6 +158,22 @@ def test_player_can_save_and_route_is_locked_in(page, base_url):
     assert row.locator("a", has_text="Edit").count() == 0
 
 
+def test_admin_can_download_database_export(page, base_url):
+    import zipfile
+
+    page.goto(f"{base_url}/admin/")
+    with page.expect_download() as download_info:
+        page.get_by_role("button", name="Export database").click()
+    download = download_info.value
+    assert download.suggested_filename.startswith("power-darts-export-")
+    assert download.suggested_filename.endswith(".zip")
+    path = download.path()
+    assert path
+    with zipfile.ZipFile(path) as archive:
+        names = set(archive.namelist())
+    assert {"manifest.txt", "users.csv", "play_sessions.csv"} <= names
+
+
 def test_double_trouble_shows_checkout_stats(page, base_url):
     page.goto(f"{base_url}/week/1")
     expect(page.locator(".stat-label", has_text="Average doubles")).to_be_visible()

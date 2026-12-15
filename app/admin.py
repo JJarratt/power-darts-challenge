@@ -2,17 +2,29 @@
 
 from __future__ import annotations
 
+import csv
+import io
+import json
 import secrets
-from datetime import timedelta
+import zipfile
+from datetime import date, datetime, timedelta, timezone
 from functools import wraps
 
-from flask import Blueprint, abort, flash, redirect, render_template, url_for
+from flask import Blueprint, Response, abort, flash, redirect, render_template, url_for
 from flask_login import current_user, login_required
 
 from .cycles import ensure_cycle
 from .extensions import db
 from .forms import CreateUserForm, InviteForm
-from .models import Invite, User, username_taken, utcnow
+from .models import (
+    ChallengeCycle,
+    DartSet,
+    Invite,
+    PlaySession,
+    User,
+    username_taken,
+    utcnow,
+)
 
 bp = Blueprint("admin", __name__, url_prefix="/admin")
 
@@ -26,6 +38,162 @@ def admin_required(view):
         return view(*args, **kwargs)
 
     return wrapped
+
+
+def _export_value(value):
+    """Serialise a database value safely for a spreadsheet CSV cell."""
+    if value is None:
+        return ""
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    if isinstance(value, (int, float)):
+        return value
+    if isinstance(value, (date, datetime)):
+        return value.isoformat()
+    if isinstance(value, (dict, list)):
+        value = json.dumps(value, ensure_ascii=False, sort_keys=True)
+    else:
+        value = str(value)
+    # Guard spreadsheet applications against formula interpretation of
+    # user-controlled string values (usernames, dart set names, setup JSON, etc.).
+    if value.startswith(("=", "+", "-", "@")):
+        value = "'" + value
+    return value
+
+
+def _csv_bytes(columns: tuple[str, ...], records: list) -> bytes:
+    buffer = io.StringIO(newline="")
+    writer = csv.DictWriter(buffer, fieldnames=columns)
+    writer.writeheader()
+    for record in records:
+        writer.writerow(
+            {column: _export_value(getattr(record, column)) for column in columns}
+        )
+    return buffer.getvalue().encode("utf-8-sig")
+
+
+@bp.post("/export/database")
+@admin_required
+def export_database():
+    exports = [
+        (
+            "users.csv",
+            (
+                "id",
+                "username",
+                "email",
+                "is_admin",
+                "must_change_password",
+                "dart_sets_enabled",
+                "theme",
+                "timezone",
+                "outchart_routes",
+                "created_at",
+                "last_login_at",
+            ),
+            User.query.order_by(User.id).all(),
+        ),
+        (
+            "challenge_cycles.csv",
+            (
+                "id",
+                "user_id",
+                "number",
+                "start_date",
+                "end_date",
+                "program_sequence",
+                "program_started_at",
+                "week_dates",
+                "skipped_weeks",
+                "created_at",
+            ),
+            ChallengeCycle.query.order_by(ChallengeCycle.id).all(),
+        ),
+        (
+            "dart_sets.csv",
+            ("id", "user_id", "name", "weight_grams", "is_default", "created_at"),
+            DartSet.query.order_by(DartSet.id).all(),
+        ),
+        (
+            "play_sessions.csv",
+            (
+                "id",
+                "user_id",
+                "cycle_id",
+                "week_index",
+                "game_slug",
+                "mode",
+                "variant",
+                "dart_set_id",
+                "dart_set_name",
+                "played_at",
+                "points",
+                "secondary",
+                "metrics",
+                "setup",
+                "ended_reason",
+                "rules_version",
+                "visits",
+                "darts_thrown",
+                "created_at",
+                "updated_at",
+            ),
+            PlaySession.query.order_by(PlaySession.id).all(),
+        ),
+        (
+            "invites.csv",
+            (
+                "id",
+                "email",
+                "created_by_id",
+                "expires_at",
+                "used_at",
+                "created_at",
+            ),
+            Invite.query.order_by(Invite.id).all(),
+        ),
+    ]
+
+    generated = datetime.now(timezone.utc)
+    files: list[tuple[str, bytes]] = []
+    counts: list[tuple[str, int]] = []
+    for filename, columns, records in exports:
+        files.append((filename, _csv_bytes(columns, records)))
+        counts.append((filename, len(records)))
+
+    manifest_lines = [
+        "Power Darts Challenge database export",
+        f"Generated: {generated.isoformat()}",
+        "",
+        "CSV files and row counts:",
+        *(f"- {filename}: {count} row(s)" for filename, count in counts),
+        "",
+        "Excluded data:",
+        "- Password hashes and session tokens",
+        "- Invite tokens",
+        "- Login throttle attempts table",
+        "",
+        "This is an inspection/archival CSV export, not a restore-ready SQLite backup.",
+        "Store it securely: it contains player email addresses and complete play history.",
+        "",
+    ]
+
+    archive_buffer = io.BytesIO()
+    with zipfile.ZipFile(archive_buffer, "w", zipfile.ZIP_DEFLATED) as archive:
+        archive.writestr("manifest.txt", "\n".join(manifest_lines).encode("utf-8"))
+        for filename, payload in files:
+            archive.writestr(filename, payload)
+
+    timestamp = generated.strftime("%Y-%m-%d-%H%M%SZ")
+    filename = f"power-darts-export-{timestamp}.zip"
+    return Response(
+        archive_buffer.getvalue(),
+        mimetype="application/zip",
+        headers={
+            "Content-Disposition": f'attachment; filename="{filename}"',
+            "Cache-Control": "no-store",
+        },
+    )
 
 
 @bp.get("/")
