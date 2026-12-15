@@ -256,7 +256,7 @@ def test_timezone_clock_follows_the_saved_zone(page, base_url):
     from datetime import datetime
     from zoneinfo import ZoneInfo
 
-    page.goto(f"{base_url}/account/password#timezone")
+    page.goto(f"{base_url}/account/password")
     dart_sets = page.locator("#dart-sets").bounding_box()
     timezone_panel = page.locator("#timezone").bounding_box()
     cycle = page.locator("#challenge-cycle").bounding_box()
