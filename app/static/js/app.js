@@ -127,7 +127,31 @@
   var header = document.querySelector(".site-header");
   var headerMedia = window.matchMedia("(max-width: 720px)");
   var reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
-  if (header && reduceMotion.matches) header.classList.remove("is-hidden");
+  var headerRoot = document.documentElement;
+
+  function setHeaderHidden(hidden) {
+    if (!header) return;
+    header.classList.toggle("is-hidden", hidden);
+    headerRoot.classList.toggle(
+      "site-header-hidden",
+      hidden && headerMedia.matches
+    );
+  }
+
+  function updateHeaderHeight() {
+    if (!header) return;
+    if (headerMedia.matches) {
+      headerRoot.style.setProperty(
+        "--site-header-height",
+        header.getBoundingClientRect().height + "px"
+      );
+    } else {
+      headerRoot.style.removeProperty("--site-header-height");
+      headerRoot.classList.remove("site-header-hidden");
+    }
+  }
+
+  if (header && reduceMotion.matches) setHeaderHidden(false);
   var lastScrollY = window.scrollY;
   var scrollTicking = false;
 
@@ -135,27 +159,32 @@
     scrollTicking = false;
     if (!header) return;
     if (!headerMedia.matches) {
-      header.classList.remove("is-hidden");
+      setHeaderHidden(false);
       return;
     }
     if (reduceMotion.matches) {
-      header.classList.remove("is-hidden");
+      setHeaderHidden(false);
       lastScrollY = window.scrollY;
       return;
     }
     var y = Math.max(0, window.scrollY);
     var delta = y - lastScrollY;
     if (y < 90) {
-      header.classList.remove("is-hidden");
+      setHeaderHidden(false);
     } else if (delta > 8) {
-      header.classList.add("is-hidden");
+      setHeaderHidden(true);
     } else if (delta < -8) {
-      header.classList.remove("is-hidden");
+      setHeaderHidden(false);
     }
     lastScrollY = y;
   }
 
   if (header) {
+    updateHeaderHeight();
+    window.addEventListener("resize", updateHeaderHeight, { passive: true });
+    if (document.fonts && document.fonts.ready) {
+      document.fonts.ready.then(updateHeaderHeight);
+    }
     window.addEventListener(
       "scroll",
       function () {
@@ -166,10 +195,11 @@
       { passive: true }
     );
     header.addEventListener("focusin", function () {
-      header.classList.remove("is-hidden");
+      setHeaderHidden(false);
     });
     var onHeaderMediaChange = function () {
-      if (!headerMedia.matches) header.classList.remove("is-hidden");
+      if (!headerMedia.matches) setHeaderHidden(false);
+      updateHeaderHeight();
       lastScrollY = window.scrollY;
     };
     if (headerMedia.addEventListener) {

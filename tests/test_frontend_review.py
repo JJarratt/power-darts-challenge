@@ -7,6 +7,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 APP_JS = (ROOT / "app/static/js/app.js").read_text()
 PLAY_JS = (ROOT / "app/static/js/play.js").read_text()
+APP_CSS = (ROOT / "app/static/css/app.css").read_text()
 SERVICE_WORKER = (ROOT / "app/static/sw.js").read_text()
 TEMPLATES = list((ROOT / "app/templates").rglob("*.html"))
 
@@ -44,6 +45,15 @@ def test_saved_attempts_have_no_edit_affordance():
     assert "data-session-id" not in play
     assert 'request.args.get("edit"' not in routes
     assert '"preserve"' not in (ROOT / "app/static/js/play.js").read_text()
+
+
+def test_outchart_mobile_pills_are_full_bleed_and_follow_header_state():
+    assert ":root.site-header-hidden { --outchart-sticky-top: 0px; }" in APP_CSS
+    assert "width: 100vw;" in APP_CSS
+    assert "margin-inline: calc(50% - 50vw);" in APP_CSS
+    assert "--outchart-sticky-top" in APP_CSS
+    assert "--site-header-height" in APP_JS
+    assert "site-header-hidden" in APP_JS
 
 
 def test_gate_copy_is_phase_aware():
