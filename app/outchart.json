@@ -642,14 +642,14 @@
    "bogey": false,
    "band": "33-59",
    "default": [
-    "T10",
-    "D10"
+    "S10",
+    "D20"
    ],
    "alternatives": [
     {
      "route": [
-      "S10",
-      "D20"
+      "T10",
+      "D10"
      ],
      "label": "finish"
     },
