@@ -193,12 +193,70 @@ def test_outchart_tap_to_cycle_persists(page, base_url):
     expect(page.locator("#out-68")).to_contain_text("D4")
 
 
+def test_outchart_mobile_pills_are_full_bleed_and_flush(page, base_url):
+    page.set_viewport_size({"width": 390, "height": 844})
+    page.goto(f"{base_url}/outchart")
+
+    def metrics():
+        return page.evaluate(
+            """() => {
+                const pills = document.querySelector('.outchart-pills');
+                const firstPill = pills.querySelector('.pillbtn');
+                const row = document.querySelector('.outchart-row');
+                const header = document.querySelector('.site-header');
+                const pillRect = pills.getBoundingClientRect();
+                const pillStyle = getComputedStyle(pills);
+                const headerRect = header.getBoundingClientRect();
+                const rowRect = row.getBoundingClientRect();
+                const firstPillRect = firstPill.getBoundingClientRect();
+                return {
+                    viewport: window.innerWidth,
+                    left: pillRect.left,
+                    right: pillRect.right,
+                    top: pillRect.top,
+                    pillLeftInset: firstPillRect.left - rowRect.left,
+                    background: pillStyle.backgroundColor,
+                    backgroundImage: pillStyle.backgroundImage,
+                    overflow: document.documentElement.scrollWidth - window.innerWidth,
+                    headerHeight: headerRect.height,
+                    headerHidden: header.classList.contains('is-hidden'),
+                    rootHidden: document.documentElement.classList.contains('site-header-hidden'),
+                };
+            }"""
+        )
+
+    initial = metrics()
+    assert abs(initial["left"]) <= 1
+    assert abs(initial["right"] - initial["viewport"]) <= 1
+    assert abs(initial["pillLeftInset"]) <= 1
+    assert initial["backgroundImage"] == "none"
+    assert initial["background"] not in {"rgba(0, 0, 0, 0)", "transparent"}
+    assert initial["overflow"] <= 1
+
+    # Scroll down: the top header hides and the pill ribbon slides to top: 0.
+    page.evaluate("window.scrollTo(0, 900)")
+    expect(page.locator(".site-header")).to_have_class("site-header is-hidden")
+    page.wait_for_timeout(350)
+    scrolled = metrics()
+    assert scrolled["headerHidden"] is True
+    assert scrolled["rootHidden"] is True
+    assert abs(scrolled["top"]) <= 1
+
+    # Scroll back up a little: the header returns and the ribbon meets it flush.
+    page.evaluate("window.scrollTo(0, 800)")
+    page.wait_for_timeout(350)
+    restored = metrics()
+    assert restored["headerHidden"] is False
+    assert restored["rootHidden"] is False
+    assert abs(restored["top"] - restored["headerHeight"]) <= 1
+
+
 def test_timezone_clock_follows_the_saved_zone(page, base_url):
     import re
     from datetime import datetime
     from zoneinfo import ZoneInfo
 
-    page.goto(f"{base_url}/account/password#timezone")
+    page.goto(f"{base_url}/account/password")
     dart_sets = page.locator("#dart-sets").bounding_box()
     timezone_panel = page.locator("#timezone").bounding_box()
     cycle = page.locator("#challenge-cycle").bounding_box()
