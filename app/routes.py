@@ -51,6 +51,7 @@ from .stats import (
     filter_by_dart_set,
     game_stats,
     load_sessions,
+    special_visit_stats,
     week_summary,
 )
 from .themes import resolve_theme
@@ -182,6 +183,7 @@ def week(week: int):
         game, load_sessions(current_user.id, game_slug=game.slug)
     )
     target_stats = double_trouble_target_stats(current_user.id, game)
+    visit_stats = special_visit_stats(current_user.id, game)
     active_cycle = _cycle_for_request()
     is_active = selected.id == active_cycle.id
     today = user_today(current_user)
@@ -210,6 +212,7 @@ def week(week: int):
         game=game,
         game_stats=game_stats_entry,
         target_stats=target_stats,
+        visit_stats=visit_stats,
         cycle=selected,
         is_active_cycle=is_active,
         is_current=current,

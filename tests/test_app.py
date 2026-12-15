@@ -320,6 +320,77 @@ def test_bobs27_checkout_chips_are_variant_specific_and_card_combined(app, admin
     assert b"Checkout 42%" not in progress.data
 
 
+def test_games_10_to_12_week_stats_use_special_first_tile(app, admin_client):
+    with app.app_context():
+        user = User.query.filter_by(email="admin@test.local").one()
+        switch_visits = [[0, 0, 0] for _ in range(20)]
+        switch_visits[1] = [5, 5, 5]
+        switch_visits[2] = [5, 5, 5]
+        switch_visits[3] = [5, 5, 2]
+        db.session.add(
+            PlaySession(
+                user_id=user.id,
+                game_slug="switch-hitter",
+                mode="challenge",
+                played_at=date.today(),
+                points=0,
+                secondary=8,
+                visits=switch_visits,
+                darts_thrown=60,
+            )
+        )
+        db.session.add(
+            PlaySession(
+                user_id=user.id,
+                game_slug="bully-bully",
+                mode="challenge",
+                played_at=date.today(),
+                points=0,
+                secondary=20,
+                visits=[[0, 2, 5] for _ in range(20)],
+                darts_thrown=60,
+            )
+        )
+        treble_visits = [[0, 0, 0] for _ in range(20)]
+        treble_visits[4] = [5, 5, 5]
+        db.session.add(
+            PlaySession(
+                user_id=user.id,
+                game_slug="trebles-for-show",
+                mode="challenge",
+                played_at=date.today(),
+                points=0,
+                secondary=3,
+                visits=treble_visits,
+                darts_thrown=60,
+            )
+        )
+        db.session.commit()
+
+    import re
+
+    cases = [
+        (10, "171s", "Average trebles", "2"),
+        (11, "Miss rate", "Average bullseyes", "33%"),
+        (12, "180s", "Average trebles", "1"),
+    ]
+    for week, first_label, second_label, value in cases:
+        page = admin_client.get(f"/week/{week}")
+        labels = re.findall(
+            r'class="stat-label">([^<]+)</span>', page.data.decode()
+        )
+        assert labels == [first_label, second_label, "All-time best", "Last played"]
+        assert b"stat-grid--checkout" in page.data
+        assert b'stat-label">Max<' not in page.data
+        assert f">{value}</strong>".encode() in page.data
+
+    # Play view has no 171s/180s/Miss chip for these games.
+    admin_client.post("/api/sessions", json={"week": 1, "visits": _perfect(3)})
+    play = admin_client.get("/play/10")
+    assert b'id="checkout-chip"' not in play.data
+    assert b'id="darts-thrown-chip"' not in play.data
+
+
 def test_double_trouble_tied_best_uses_plural_wording(app, admin_client):
     visits = [1, 1, 0, 0, 0, 2, 1, 1, 0, 1, 0, 2, 0, 1, 0, 0, 0, 0, 2, 0]
     response = admin_client.post(

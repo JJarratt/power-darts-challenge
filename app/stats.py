@@ -304,6 +304,39 @@ def bobs27_checkout_stats(user_id: int, game: Game) -> dict:
     }
 
 
+def special_visit_stats(user_id: int, game: Game) -> dict | None:
+    """Derived visit stats for games 10-12 (171s, 180s, Bully miss rate)."""
+    if game.slug not in {"switch-hitter", "trebles-for-show", "bully-bully"}:
+        return None
+    sessions = PlaySession.query.filter_by(
+        user_id=user_id, game_slug=game.slug
+    ).all()
+    if game.slug == "bully-bully":
+        misses = 0
+        total = 0
+        for session in sessions:
+            for visit in session.visits or []:
+                if not isinstance(visit, (list, tuple)):
+                    continue
+                total += len(visit)
+                misses += sum(1 for value in visit if value == 0)
+        pct = round(misses / total * 100) if total else 0
+        return {"label": "Miss rate", "value": pct, "suffix": "%"}
+
+    target = game.bonus_dart_value
+    count = 0
+    for session in sessions:
+        for visit in session.visits or []:
+            if (
+                isinstance(visit, (list, tuple))
+                and len(visit) == 3
+                and all(value == target for value in visit)
+            ):
+                count += 1
+    label = "171s" if game.slug == "switch-hitter" else "180s"
+    return {"label": label, "value": count, "suffix": ""}
+
+
 def game_stats(
     game: Game,
     sessions: list[AttemptFact],

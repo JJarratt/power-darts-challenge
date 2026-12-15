@@ -14,6 +14,7 @@ from app.stats import (
     double_trouble_target_stats,
     game_stats,
     load_sessions,
+    special_visit_stats,
 )
 
 
@@ -213,3 +214,49 @@ def test_bobs27_checkout_is_variant_specific_and_combined(app):
         assert summary["hits"] == 45
         assert summary["opportunities"] == 69
         assert summary["variant_pcts"] == {"classic": 56, "negative": 67}
+
+
+def test_special_visit_stats_count_171s_and_180s(app):
+    with app.app_context():
+        user = _admin()
+        switch_visits = [[0, 0, 0] for _ in range(20)]
+        switch_visits[1] = [5, 5, 5]
+        switch_visits[2] = [5, 5, 5]
+        switch_visits[3] = [5, 5, 2]
+        _add_attempt(user, "switch-hitter", switch_visits, 8)
+        treble_visits = [[0, 0, 0] for _ in range(20)]
+        treble_visits[4] = [5, 5, 5]
+        _add_attempt(user, "trebles-for-show", treble_visits, 3)
+        db.session.commit()
+
+        assert special_visit_stats(
+            user.id, GAME_BY_SLUG["switch-hitter"]
+        ) == {"label": "171s", "value": 2, "suffix": ""}
+        assert special_visit_stats(
+            user.id, GAME_BY_SLUG["trebles-for-show"]
+        ) == {"label": "180s", "value": 1, "suffix": ""}
+
+
+def test_bully_bully_miss_rate_counts_misses_and_all_darts(app):
+    with app.app_context():
+        user = _admin()
+        visits = [[0, 2, 5] for _ in range(20)]
+        _add_attempt(user, "bully-bully", visits, 20)
+        db.session.commit()
+
+        assert special_visit_stats(
+            user.id, GAME_BY_SLUG["bully-bully"]
+        ) == {"label": "Miss rate", "value": 33, "suffix": "%"}
+
+
+@pytest.mark.parametrize(
+    "slug,expected",
+    [
+        ("switch-hitter", {"label": "171s", "value": 0, "suffix": ""}),
+        ("bully-bully", {"label": "Miss rate", "value": 0, "suffix": "%"}),
+        ("trebles-for-show", {"label": "180s", "value": 0, "suffix": ""}),
+    ],
+)
+def test_special_visit_stats_return_zero_without_attempts(app, slug, expected):
+    with app.app_context():
+        assert special_visit_stats(_admin().id, GAME_BY_SLUG[slug]) == expected
