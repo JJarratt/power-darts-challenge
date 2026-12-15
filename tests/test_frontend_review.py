@@ -67,6 +67,8 @@ def test_checkout_stats_use_nowrap_all_time_best_and_colour_callouts():
     assert "checkout-callout is-best" in week
     assert "checkout-callout is-opportunity" in week
     assert "checkout-chip" in play
+    assert "data-checkout-by-variant" in play
+    assert "checkoutByVariant" in PLAY_JS
     assert ".stat-grid--checkout" in APP_CSS
     assert ".stat-value--nowrap" in APP_CSS
     assert ".checkout-callout.is-best" in APP_CSS

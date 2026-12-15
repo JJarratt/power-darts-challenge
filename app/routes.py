@@ -42,6 +42,7 @@ from .models import ChallengeCycle, PlaySession, user_today
 from .outchart import chart as outchart_data
 from .outchart import next_index, resolve_route, token_kind
 from .stats import (
+    bobs27_checkout_stats,
     build_snapshot,
     cycle_choices,
     dart_set_breakdown,
@@ -300,6 +301,14 @@ def play_game(slug: str):
     game_stats_entry = game_stats(
         game, load_sessions(current_user.id, game_slug=game.slug)
     )
+    if game.slug == "bobs-27":
+        summary = bobs27_checkout_stats(current_user.id, game)
+        game_stats_entry["checkout"] = {
+            "pct": summary["pct"],
+            "hits": summary["hits"],
+            "opportunities": summary["opportunities"],
+        }
+        game_stats_entry["checkout_variants"] = summary["variant_pcts"]
     return render_template(
         "play.html",
         mode="bonus",
@@ -396,6 +405,15 @@ def games():
     bonus_games = [
         game_stats(game, bonus_facts) for game in BONUS_GAMES
     ]
+    for entry in bonus_games:
+        if entry["game"].slug == "bobs-27":
+            summary = bobs27_checkout_stats(current_user.id, entry["game"])
+            entry["checkout"] = {
+                "pct": summary["pct"],
+                "hits": summary["hits"],
+                "opportunities": summary["opportunities"],
+            }
+            entry["checkout_variants"] = summary["variant_pcts"]
     return render_template(
         "games.html",
         snapshot={"cycle": cycle},

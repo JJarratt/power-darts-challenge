@@ -56,10 +56,16 @@
         <span class="chip chip-soft">{{ summary.attempts }} attempt{{ '' if summary.attempts == 1 else 's' }}</span>
       </div>
     </div>
-    <div class="stat-grid {{ 'stat-grid--checkout' if game_stats.checkout else '' }}">
+    {% set week_summary_stats = not game.is_bonus and game.order <= 9 %}
+    <div class="stat-grid {{ 'stat-grid--checkout' if week_summary_stats else '' }}">
       {% if game_stats.checkout %}
         {{ stat('Checkout', game_stats.checkout.pct ~ '%') }}
         {{ stat('Average ' ~ game.secondary_label|lower, game_stats.checkout.average) }}
+        {{ stat('All-time best', game_stats.best_points ~ '/' ~ game.max_points, value_class='stat-value--nowrap') }}
+        {{ stat('Last played', game_stats.last_played|datefmt_mdy if game_stats.last_played else '—', value_class='stat-value--nowrap') }}
+      {% elif week_summary_stats %}
+        {{ stat('Darts thrown', game_stats.darts_thrown|num) }}
+        {{ stat('Average ' ~ game.secondary_label|lower, game_stats.average_secondary) }}
         {{ stat('All-time best', game_stats.best_points ~ '/' ~ game.max_points, value_class='stat-value--nowrap') }}
         {{ stat('Last played', game_stats.last_played|datefmt_mdy if game_stats.last_played else '—', value_class='stat-value--nowrap') }}
       {% else %}

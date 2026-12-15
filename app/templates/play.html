@@ -50,6 +50,7 @@
      data-initial='{{ initial_visits|tojson }}'
      data-variant="{{ initial_variant }}"
      data-pb='{{ pb_by_variant|tojson }}'
+     data-checkout-by-variant='{{ (game_stats.checkout_variants or {})|tojson }}'
      data-save-url="{{ url_for('api.save_session') }}"
      data-back-url="{{ back_url }}">
 
@@ -112,12 +113,16 @@
       </div>
       <div class="btn-row" style="margin-top: 0.7rem; align-items: center;">
         {{ pb_chip(pb_by_variant.get(initial_variant, 0), 'Game PB', '/' ~ game.max_points if game.max_points else None, 'pb-value') }}
-        {% if game_stats.checkout %}
+        {% if game_stats.checkout_variants %}
+          <span class="chip chip-cyan" id="checkout-chip">Checkout {{ game_stats.checkout_variants.get(initial_variant, 0) }}%</span>
+        {% elif game_stats.checkout %}
           <span class="chip chip-cyan" id="checkout-chip">Checkout {{ game_stats.checkout.pct }}%</span>
+        {% elif not game.is_bonus and game.order <= 9 %}
+          <span class="chip chip-soft" id="darts-thrown-chip">Darts thrown {{ game_stats.darts_thrown|num }}</span>
         {% endif %}
       </div>
       <p class="muted mono" id="pb-caption" style="margin: 0.55rem 0 0; font-size: 0.68rem;">
-        {% if game.variants %}Personal best for this variant.{% elif game.is_bonus %}Across every bonus attempt.{% else %}Across every cycle.{% endif %}
+        {% if game_stats.checkout_variants %}Personal best and checkout for this variant.{% elif game.variants %}Personal best for this variant.{% elif game.is_bonus %}Across every bonus attempt.{% else %}Across every cycle.{% endif %}
       </p>
     </section>
 

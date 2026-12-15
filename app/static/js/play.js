@@ -24,6 +24,12 @@
   } catch (err) {
     pbByVariant = {};
   }
+  var checkoutByVariant = {};
+  try {
+    checkoutByVariant = JSON.parse(root.dataset.checkoutByVariant || "{}");
+  } catch (err) {
+    checkoutByVariant = {};
+  }
 
   var TOTAL = config.visits;
   var START = config.startPoints || 0;
@@ -988,6 +994,10 @@
       if (typeof best !== "number") best = 0;
       pbValue.innerHTML =
         String(best) + (config.maxPoints ? "<small>/" + config.maxPoints + "</small>" : "");
+    }
+    var checkoutChip = $("checkout-chip");
+    if (checkoutChip && Object.prototype.hasOwnProperty.call(checkoutByVariant, variant)) {
+      checkoutChip.textContent = "Checkout " + checkoutByVariant[variant] + "%";
     }
     var note = $("variant-note");
     if (note) {

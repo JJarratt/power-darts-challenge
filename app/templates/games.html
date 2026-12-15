@@ -48,6 +48,11 @@
               {{ pb_chip(entry.best_points, 'PB', '/' ~ game.max_points if game.max_points else None) }}
             {% endif %}
           </div>
+          {% if entry.checkout %}
+            <div class="btn-row" style="margin-top: 0.45rem;">
+              <span class="chip chip-cyan">Checkout {{ entry.checkout.pct }}%</span>
+            </div>
+          {% endif %}
           <div class="btn-row game-card-actions">
             <a class="btn btn-primary btn-sm" href="{{ url_for('main.play_game', slug=game.slug, mode='bonus') }}">Play</a>
           </div>

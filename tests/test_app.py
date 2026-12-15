@@ -251,6 +251,75 @@ def test_last_played_date_filter_uses_month_first_format(app):
     assert app.jinja_env.filters["datefmt_mdy"](None) is None
 
 
+def test_games_2_to_9_show_darts_thrown_instead_of_checkout(app, admin_client):
+    first = admin_client.post(
+        "/api/sessions", json={"week": 1, "visits": _perfect(3)}
+    )
+    assert first.status_code == 200, first.get_json()
+    second = admin_client.post(
+        "/api/sessions", json={"week": 2, "visits": _perfect(1)}
+    )
+    assert second.status_code == 200, second.get_json()
+
+    page = admin_client.get("/week/2")
+    assert (
+        page.data.index(b"Darts thrown")
+        < page.data.index(b"Average outs")
+        < page.data.index(b"All-time best")
+        < page.data.index(b"Last played")
+    )
+    assert b'stat-label">Checkout<' not in page.data
+    assert b"Average outs" in page.data
+
+    play = admin_client.get("/play/2")
+    assert b'id="darts-thrown-chip"' in play.data
+    assert b"Darts thrown 60" in play.data
+    assert b'id="checkout-chip"' not in play.data
+
+
+def test_bobs27_checkout_chips_are_variant_specific_and_card_combined(app, admin_client):
+    with app.app_context():
+        user = User.query.filter_by(email="admin@test.local").one()
+        db.session.add(
+            PlaySession(
+                user_id=user.id,
+                game_slug="bobs-27",
+                mode="bonus",
+                variant="classic",
+                played_at=date(2026, 1, 5),
+                points=0,
+                secondary=9,
+                visits=[3, 3, 3],
+                darts_thrown=9,
+            )
+        )
+        db.session.add(
+            PlaySession(
+                user_id=user.id,
+                game_slug="bobs-27",
+                mode="bonus",
+                variant="negative",
+                played_at=date(2026, 1, 6),
+                points=0,
+                secondary=20,
+                visits=[1] * 20 + [3],
+                darts_thrown=63,
+            )
+        )
+        db.session.commit()
+
+    card_page = admin_client.get("/games")
+    assert b"Checkout 42%" in card_page.data
+
+    play = admin_client.get("/play/game/bobs-27")
+    assert b"Checkout 100%" in play.data
+    negative_play = admin_client.get("/play/game/bobs-27?variant=negative")
+    assert b"Checkout 33%" in negative_play.data
+
+    progress = admin_client.get("/progress")
+    assert b"Checkout 42%" not in progress.data
+
+
 def test_double_trouble_tied_best_uses_plural_wording(app, admin_client):
     visits = [1, 1, 0, 0, 0, 2, 1, 1, 0, 1, 0, 2, 0, 1, 0, 0, 0, 0, 2, 0]
     response = admin_client.post(
