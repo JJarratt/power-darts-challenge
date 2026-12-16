@@ -244,8 +244,9 @@ class ChallengeCycle(db.Model):
 class DartSet(db.Model):
     """A player's darts, e.g. "Target 22g".
 
-    Sets are strictly per-player. Attempts keep their own copy of the name so
-    deleting or renaming a set never rewrites history.
+    Sets are strictly per-player. Attempts snapshot the name at save time:
+    deleting a set leaves that snapshot untouched, while renaming a set
+    updates its stored attempt names to keep history coherent.
     """
 
     __tablename__ = "dart_sets"

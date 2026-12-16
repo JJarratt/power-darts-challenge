@@ -24,6 +24,11 @@ from wtforms.validators import (
 _EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 
 
+def _strip(value):
+    """WTForms filter applied before validation, so length checks see stripped input."""
+    return value.strip() if isinstance(value, str) else value
+
+
 def Email():
     """Lightweight email check (no third-party validator dependency)."""
 
@@ -43,7 +48,11 @@ class LoginForm(FlaskForm):
 
 
 class SetPasswordForm(FlaskForm):
-    username = StringField("Username", validators=[DataRequired(), Length(min=3, max=80)])
+    username = StringField(
+        "Username",
+        filters=[_strip],
+        validators=[DataRequired(), Length(min=3, max=80)],
+    )
     email = StringField("Email", validators=[DataRequired(), Email(), Length(max=255)])
     password = PasswordField("Password", validators=[DataRequired(), Length(min=8)])
     confirm = PasswordField(
@@ -84,7 +93,11 @@ class DartSetForm(FlaskForm):
 
 class CreateUserForm(FlaskForm):
     email = StringField("Email", validators=[DataRequired(), Email(), Length(max=255)])
-    username = StringField("Username", validators=[DataRequired(), Length(min=3, max=80)])
+    username = StringField(
+        "Username",
+        filters=[_strip],
+        validators=[DataRequired(), Length(min=3, max=80)],
+    )
     password = PasswordField("Temporary password", validators=[DataRequired(), Length(min=8)])
     is_admin = BooleanField("Administrator")
     submit = SubmitField("Create user")

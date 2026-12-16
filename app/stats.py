@@ -526,21 +526,16 @@ def _cycle_comparison(
             indexed_sessions[(session.cycle_id, session.game_slug)].append(session)
     for game in GAMES:
         cells = []
-        best_ever = None
+        cell_bests = []
         for cycle in cycles:
             cs = indexed_sessions.get((cycle.id, game.slug), [])
             best = _best(cs, game)
             cells.append({"cycle": cycle, "best": best})
-            if best and (
-                best_ever is None
-                or (
-                    best.points < best_ever.points
-                    if game.lower_is_better
-                    else best.points > best_ever.points
-                )
-            ):
-                best_ever = best
-        rows.append({"game": game, "cells": cells, "best": best_ever})
+            if best is not None:
+                cell_bests.append(best)
+        # Apply the same points/secondary/id ordering as _best() across
+        # cycles, instead of comparing points alone.
+        rows.append({"game": game, "cells": cells, "best": _best(cell_bests, game)})
     return rows
 
 
