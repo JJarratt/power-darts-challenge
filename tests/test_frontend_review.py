@@ -59,12 +59,23 @@ def test_outchart_bull_uses_double_colours_and_badges_are_uniform():
     assert "--oc-out-a" not in APP_CSS
     assert "--oc-out-b" not in APP_CSS
     assert "--oc-out: #8257c9;" in APP_CSS
-    # Singles are sized like the out badge (14px base, 16px on desktop);
-    # the JS re-render drops the S prefix the same way as the template.
-    assert ".outchart-route .dart.is-s25 {\n  background: var(--oc-single-bg);" in APP_CSS
-    assert "font-size: 14px;" in APP_CSS
-    assert ".outchart-route .dart.is-s25 { font-size: 16px; }" in APP_CSS
+    # The JS re-render drops the S prefix the same way as the template.
     assert 'token.charAt(0) === "S" ? token.slice(1) : token' in OUTCHART_JS
+
+
+def test_outchart_pills_use_inter_at_one_size_and_height():
+    start = APP_CSS.index(".outchart-out {")
+    end = APP_CSS.index("@media (prefers-reduced-motion: reduce)", start)
+    section = APP_CSS[start:end]
+    # Score badge and dart pills (incl. singles and Bull) share Inter 700,
+    # one font size, and one fixed height at each breakpoint.
+    assert section.count("font-family: var(--font-ui);") == 2
+    assert section.count("font-weight: 700;") == 2
+    assert section.count("height: 34px;") == 2
+    assert ".outchart-out { font-size: 16px; height: 38px; }" in section
+    assert "height: 38px;" in section
+    assert "10.5px" not in section
+    assert "var(--font-display)" not in section
 
 
 def test_outchart_theme_token_colours_match_picked_variants():
