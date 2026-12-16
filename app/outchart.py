@@ -65,6 +65,11 @@ def token_kind(token: str) -> str:
     return {"S": "s", "D": "d", "T": "t"}[token[0]]
 
 
+def token_label(token: str) -> str:
+    """Visible pill label: singles show just the number (S20 -> 20)."""
+    return token[1:] if token.startswith("S") else token
+
+
 def token_value(token: str) -> int:
     if token in TOKEN_VALUES:
         return TOKEN_VALUES[token]

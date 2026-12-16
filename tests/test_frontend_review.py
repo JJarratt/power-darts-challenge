@@ -59,6 +59,12 @@ def test_outchart_bull_uses_double_colours_and_badges_are_uniform():
     assert "--oc-out-a" not in APP_CSS
     assert "--oc-out-b" not in APP_CSS
     assert "--oc-out: #8257c9;" in APP_CSS
+    # Singles are sized like the out badge (14px base, 16px on desktop);
+    # the JS re-render drops the S prefix the same way as the template.
+    assert ".outchart-route .dart.is-s25 {\n  background: var(--oc-single-bg);" in APP_CSS
+    assert "font-size: 14px;" in APP_CSS
+    assert ".outchart-route .dart.is-s25 { font-size: 16px; }" in APP_CSS
+    assert 'token.charAt(0) === "S" ? token.slice(1) : token' in OUTCHART_JS
 
 
 def test_outchart_theme_token_colours_match_picked_variants():
