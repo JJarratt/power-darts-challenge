@@ -50,6 +50,17 @@ def test_saved_attempts_have_no_edit_affordance():
     assert "initial_visits" not in routes
 
 
+def test_outchart_bull_uses_double_colours_and_badges_are_uniform():
+    assert "--oc-bull-bg" not in APP_CSS
+    assert "--oc-bull-fg" not in APP_CSS
+    assert ".outchart-route .dart.is-bull" in APP_CSS
+    assert ".outchart-route .dart.is-d,\n.outchart-route .dart.is-bull" in APP_CSS
+    assert ".outchart-rows .outchart-row:nth-child(odd)" not in APP_CSS
+    assert "--oc-out-a" not in APP_CSS
+    assert "--oc-out-b" not in APP_CSS
+    assert "--oc-out: #8257c9;" in APP_CSS
+
+
 def test_outchart_mobile_pills_are_full_bleed_and_follow_header_state():
     assert ":root.site-header-hidden { --outchart-sticky-top: 0px; }" in APP_CSS
     assert "width: 100vw;" in APP_CSS
