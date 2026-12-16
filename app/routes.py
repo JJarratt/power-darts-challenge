@@ -68,14 +68,21 @@ def _cycle_for_request() -> ChallengeCycle:
     return cycle
 
 
-def _select_cycle(cycle_id: int | None = None) -> ChallengeCycle:
+def _resolve_cycle(
+    cycle_id: int | None = None,
+) -> tuple[ChallengeCycle, ChallengeCycle]:
+    """Return ``(selected, active)`` cycles, ensuring the active one once."""
     active = _cycle_for_request()
     if not cycle_id:
-        return active
+        return active, active
     cycle = db.session.get(ChallengeCycle, cycle_id)
     if cycle is None or cycle.user_id != current_user.id:
         abort(404)
-    return cycle
+    return cycle, active
+
+
+def _select_cycle(cycle_id: int | None = None) -> ChallengeCycle:
+    return _resolve_cycle(cycle_id)[0]
 
 
 def _game_entry(snapshot: dict, game: Game) -> dict:
@@ -173,7 +180,7 @@ def _week_list(weeks: list[int]) -> str:
 def week(week: int):
     if not 1 <= week <= WEEKS:
         abort(404)
-    selected = _select_cycle(request.args.get("cycle", type=int))
+    selected, active_cycle = _resolve_cycle(request.args.get("cycle", type=int))
     facts = load_sessions(
         current_user.id, cycle_id=selected.id, week_index=week
     )
@@ -184,7 +191,6 @@ def week(week: int):
     )
     target_stats = double_trouble_target_stats(current_user.id, game)
     visit_stats = special_visit_stats(current_user.id, game)
-    active_cycle = _cycle_for_request()
     is_active = selected.id == active_cycle.id
     today = user_today(current_user)
     current = is_active and week == current_week(active_cycle, today)

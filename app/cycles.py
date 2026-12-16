@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from datetime import date, timedelta
 
+from sqlalchemy import func
 from sqlalchemy.orm.attributes import flag_modified
 
 from .extensions import db
@@ -52,13 +53,14 @@ def ensure_cycle(user: User, today: date | None = None) -> ChallengeCycle:
         cycle = max(covering, key=lambda c: (c.start_date, c.number))
         # Before the first saved challenge attempt, week 1 keeps sliding to
         # the current Monday so an empty start week never counts against the
-        # player. Once the program has started, the dates are frozen.
-        challenge_sessions = [
-            session for session in cycle.sessions if session.mode == "challenge"
-        ]
-        if cycle.program_started_at is None and challenge_sessions:
-            cycle.program_started_at = min(
-                session.played_at for session in challenge_sessions
+        # player. Once the program has started, the dates are frozen. Only
+        # ask the database when the marker is missing, and only for the
+        # earliest played date -- never load the attempts themselves.
+        if cycle.program_started_at is None:
+            cycle.program_started_at = (
+                db.session.query(func.min(PlaySession.played_at))
+                .filter_by(cycle_id=cycle.id, mode="challenge")
+                .scalar()
             )
         started = cycle.program_started_at is not None
         if not started and cycle.end_date is None and not cycle.week_dates:
@@ -150,13 +152,15 @@ def weekly_unlocked(
     today = today or user_today(user)
     week = current_week(cycle, today)
     return (
-        PlaySession.query.filter_by(
+        db.session.query(PlaySession.id)
+        .filter_by(
             user_id=user.id,
             cycle_id=cycle.id,
             mode="challenge",
             week_index=week,
             played_at=today,
-        ).first()
+        )
+        .first()
         is not None
     )
 
@@ -184,12 +188,12 @@ def played_calendar_weeks(cycle: ChallengeCycle) -> set[int]:
     starts = [cycle.week_start(week) for week in range(1, WEEKS + 1)]
     ends = [start + timedelta(days=6) for start in starts]
     weeks: set[int] = set()
-    sessions = PlaySession.query.filter_by(
+    played_dates = db.session.query(PlaySession.played_at).filter_by(
         cycle_id=cycle.id, mode="challenge"
-    ).all()
-    for session in sessions:
+    )
+    for (played_at,) in played_dates:
         for index, (start, end) in enumerate(zip(starts, ends), start=1):
-            if start <= session.played_at <= end:
+            if start <= played_at <= end:
                 weeks.add(index)
                 break
     return weeks
@@ -281,6 +285,24 @@ def gap_info(cycle: ChallengeCycle, today: date | None = None) -> dict | None:
     }
 
 
+def _reuse_empty_cycle(cycle: ChallengeCycle, start: date) -> ChallengeCycle:
+    """Move an attempt-free cycle to a new start with a clean calendar.
+
+    Clearing the per-cycle calendar markers matters when every attempt was
+    deleted from a previously started, resumed, or skipped cycle: stale
+    ``week_dates``/``skipped_weeks`` would otherwise keep applying to the
+    reused cycle and week 1 would stay frozen.
+    """
+    cycle.start_date = start
+    cycle.end_date = None
+    cycle.program_sequence = list(PROGRAM_SEQUENCE)
+    cycle.program_started_at = None
+    cycle.week_dates = None
+    cycle.skipped_weeks = []
+    db.session.flush()
+    return cycle
+
+
 def reset_cycle(
     user: User, start_date: date, today: date | None = None
 ) -> ChallengeCycle:
@@ -316,17 +338,11 @@ def reset_cycle(
         db.session.flush()
 
     if current.start_date > today:
-        current.start_date = start
-        current.end_date = None
-        current.program_sequence = list(PROGRAM_SEQUENCE)
-        db.session.flush()
+        _reuse_empty_cycle(current, start)
         return current
 
     if not current.sessions and start <= today:
-        current.start_date = start
-        current.end_date = None
-        current.program_sequence = list(PROGRAM_SEQUENCE)
-        db.session.flush()
+        _reuse_empty_cycle(current, start)
         return current
 
     current.end_date = start - timedelta(days=1)

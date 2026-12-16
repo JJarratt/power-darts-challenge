@@ -863,7 +863,9 @@ def _score_bobs27(
             break
 
     if len(visits) == game.visits:
-        ended = "complete"
+        # A classic round-21 bust still finished every round, but the attempt
+        # ended by busting, so preserve that reason instead of "complete".
+        ended = "bust" if busted else "complete"
         complete = True
     else:
         complete = busted

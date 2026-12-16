@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import time
 from datetime import datetime
+from urllib.parse import unquote, urlsplit
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError, available_timezones
 
 from flask import Blueprint, flash, redirect, render_template, request, url_for
@@ -66,9 +67,24 @@ def _clear_attempts(key: str) -> None:
 
 
 def _safe_next(target: str | None) -> str | None:
-    if target and target.startswith("/") and not target.startswith("//"):
-        return target
-    return None
+    """Allow only a single-slash internal relative path as a post-login target.
+
+    ``urlsplit`` treats ``//host`` as a netloc, but a value such as
+    ``/\\evil.com`` has no netloc yet browsers normalize the backslash to a
+    slash and still leave the site, so backslashes and control characters are
+    rejected outright. Encoded variants are checked after decoding.
+    """
+    if not target or not target.startswith("/"):
+        return None
+    if "\\" in target or any(ord(char) < 32 or ord(char) == 127 for char in target):
+        return None
+    parsed = urlsplit(target)
+    if parsed.scheme or parsed.netloc or not parsed.path.startswith("/"):
+        return None
+    decoded = unquote(parsed.path)
+    if decoded.startswith("//") or "\\" in decoded:
+        return None
+    return target
 
 
 def _ordered_dart_sets(user: User) -> list[DartSet]:
