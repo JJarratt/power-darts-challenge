@@ -233,6 +233,25 @@ def test_outchart_tap_to_cycle_persists(page, base_url):
     for bogey in (159, 162, 163, 165, 166, 168, 169):
         expect(page.locator(f"#out-{bogey}")).to_have_count(0)
 
+    # Score badges use one colour, and Bull shares the Double colours.
+    colours = page.evaluate("""() => {
+        const style = (el) => {
+          const s = getComputedStyle(el);
+          return [s.backgroundColor, s.color];
+        };
+        const badges = [...document.querySelectorAll('.outchart-out')]
+          .map((el) => style(el).join('|'));
+        return {
+          badgeColours: [...new Set(badges)],
+          bull: style(document.querySelector('.dart.is-bull')),
+          double: style(document.querySelector('.dart.is-d')),
+          treble: style(document.querySelector('.dart.is-t')),
+        };
+    }""")
+    assert len(colours["badgeColours"]) == 1
+    assert colours["bull"] == colours["double"]
+    assert colours["bull"] != colours["treble"]
+
     # Tapping the first pill jumps straight to the low bands; the ribbon stays
     # at its initial position and selection rather than following the scroll.
     pills.first.click()

@@ -87,8 +87,7 @@
   --glow-purple: 0 0 30px rgb(var(--purple-rgb) / 0.35);
 
   /* Outchart dart pills */
-  --oc-out-a: #5b6be8;
-  --oc-out-b: #8257c9;
+  --oc-out: #8257c9;
   --oc-out-fg: #fff;
   --oc-treble-bg: #c63a4a;
   --oc-treble-fg: #fff;
@@ -96,8 +95,6 @@
   --oc-double-fg: #20222e;
   --oc-single-bg: #3b3f55;
   --oc-single-fg: #ececf5;
-  --oc-bull-bg: #f4f2ee;
-  --oc-bull-fg: #20222e;
 
   --font-ui: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-display: "Orbitron", "Inter", ui-sans-serif, sans-serif;
@@ -131,8 +128,7 @@
   --red-soft: #ff9d94;
   --red-pale: #ffe0db;
 
-  --oc-out-a: #007a2e;
-  --oc-out-b: #0f9d3c;
+  --oc-out: #0f9d3c;
   --oc-out-fg: #04170a;
   --oc-treble-bg: #b32a20;
   --oc-treble-fg: #fff;
@@ -140,8 +136,6 @@
   --oc-double-fg: #0b160c;
   --oc-single-bg: #1d2a20;
   --oc-single-fg: #e7f2e4;
-  --oc-bull-bg: #e9f6e6;
-  --oc-bull-fg: #0b160c;
 }
 
 /* -- Steel theme (light) ------------------------------------------------- */
@@ -184,8 +178,7 @@
   --glow-cyan: 0 0 26px rgb(59 130 246 / 0.18);
   --glow-purple: 0 0 30px rgb(20 35 66 / 0.16);
 
-  --oc-out-a: #142342;
-  --oc-out-b: #1e5a8a;
+  --oc-out: #142342;
   --oc-out-fg: #fff;
   --oc-treble-bg: #b42318;
   --oc-treble-fg: #fff;
@@ -193,8 +186,6 @@
   --oc-double-fg: #142342;
   --oc-single-bg: #e3ebf5;
   --oc-single-fg: #22314f;
-  --oc-bull-bg: #142342;
-  --oc-bull-fg: #fff;
 }
 
 /* Light theme finishing touches: cooler scene, readable form edges. */
@@ -827,11 +818,10 @@ button.outchart-row:focus-visible {
   text-align: center;
   border-radius: 9px;
   padding: 7px 0;
-  background: var(--oc-out-a);
+  background: var(--oc-out);
   color: var(--oc-out-fg);
   letter-spacing: .02em;
 }
-.outchart-rows .outchart-row:nth-child(odd) .outchart-out { background: var(--oc-out-b); }
 .outchart-route {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -854,7 +844,9 @@ button.outchart-row:focus-visible {
   line-height: 1;
 }
 .outchart-route .dart.is-t { background: var(--oc-treble-bg); color: var(--oc-treble-fg); }
-.outchart-route .dart.is-d {
+/* Bull finishes use the Double colours; only the label sizing differs. */
+.outchart-route .dart.is-d,
+.outchart-route .dart.is-bull {
   background: var(--oc-double-bg);
   color: var(--oc-double-fg);
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--line-rgb) 65%, transparent);
@@ -862,8 +854,6 @@ button.outchart-row:focus-visible {
 .outchart-route .dart.is-s,
 .outchart-route .dart.is-s25 { background: var(--oc-single-bg); color: var(--oc-single-fg); }
 .outchart-route .dart.is-bull {
-  background: var(--oc-bull-bg);
-  color: var(--oc-bull-fg);
   font-size: 10.5px;
   letter-spacing: .08em;
 }
