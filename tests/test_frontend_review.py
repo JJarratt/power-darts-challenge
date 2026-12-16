@@ -61,6 +61,33 @@ def test_outchart_bull_uses_double_colours_and_badges_are_uniform():
     assert "--oc-out: #8257c9;" in APP_CSS
 
 
+def test_outchart_theme_token_colours_match_picked_variants():
+    def block(selector):
+        start = APP_CSS.index(selector)
+        return APP_CSS[start : APP_CSS.index("\n}", start)]
+
+    dracula = block(":root {")
+    assert "--oc-double-bg: #8be9fd;" in dracula  # E: cyan doubles
+    assert "--oc-double-fg: #20222e;" in dracula
+    assert "--oc-single-bg: #f4f2ee;" in dracula  # white singles
+    assert "--oc-treble-bg: #c63a4a;" in dracula
+
+    mvgreen = block('[data-theme="mvgreen"]')
+    assert "--oc-double-bg: #b7f500;" in mvgreen  # C: lime doubles
+    assert "--oc-single-bg: #e9f6e6;" in mvgreen  # pale singles
+    assert "--oc-treble-bg: #b32a20;" in mvgreen
+
+    steel = block('[data-theme="steel"]')
+    assert "--oc-double-bg: #1e5a8a;" in steel  # C: steel-blue doubles
+    assert "--oc-double-fg: #fff;" in steel
+    assert "--oc-single-bg: #ffffff;" in steel  # pure-white singles
+    assert "--oc-treble-bg: #b42318;" in steel
+
+    # Only Steeltip singles get the ring treatment (they are white on white).
+    assert '[data-theme="steel"] .outchart-route .dart.is-s,' in APP_CSS
+    assert '[data-theme="steel"] .outchart-route .dart.is-s25' in APP_CSS
+
+
 def test_outchart_mobile_pills_are_full_bleed_and_follow_header_state():
     assert ":root.site-header-hidden { --outchart-sticky-top: 0px; }" in APP_CSS
     assert "width: 100vw;" in APP_CSS
