@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 import os
 import sqlite3
 import sys
@@ -10,7 +9,7 @@ from datetime import date, datetime
 from pathlib import Path
 
 import click
-from flask import Flask, current_app, jsonify, redirect, render_template, request, url_for
+from flask import Flask, jsonify, redirect, render_template, request, url_for
 from flask_login import current_user
 from flask_wtf.csrf import CSRFError
 from sqlalchemy import event
@@ -21,18 +20,13 @@ from sqlalchemy.exc import IntegrityError
 from .config import Config
 from .extensions import csrf, db, login_manager
 from .games import (
-    ALL_GAMES,
     BONUS_GAMES,
     GAMES,
     GAME_BY_SLUG,
     PROGRAM_MAX_POINTS,
     PROGRAM_SEQUENCE,
     TOTAL_MAX_POINTS,
-    VISITS_PER_SESSION,
     WEEKS,
-    game_for_week,
-    phase_for_week,
-    week_pairs,
 )
 from .themes import THEMES, resolve_theme
 
@@ -134,7 +128,7 @@ def create_app(config_object: type[Config] | object = Config) -> Flask:
 
 
 def _verify_schema() -> None:
-    """Fail fast when a web worker starts before the one-off migration."""
+    """Fail fast when a web worker starts without the baseline schema."""
     from sqlalchemy import inspect
 
     inspector = inspect(db.engine)
@@ -160,8 +154,8 @@ def _verify_schema() -> None:
         or "timezone" not in user_columns
     ):
         raise RuntimeError(
-            "Database schema is out of date; run `flask migrate` before "
-            "starting the web process."
+            "Database schema is not compatible with this version; start with a "
+            "fresh database (see README)."
         )
     cycle_columns = {
         column["name"] for column in inspector.get_columns("challenge_cycles")
@@ -172,205 +166,22 @@ def _verify_schema() -> None:
         "skipped_weeks",
     }.issubset(cycle_columns):
         raise RuntimeError(
-            "Database schema is out of date; run `flask migrate` before "
-            "starting the web process."
+            "Database schema is not compatible with this version; start with a "
+            "fresh database (see README)."
         )
     session_columns = {
         column["name"] for column in inspector.get_columns("play_sessions")
     }
     if "darts_thrown" not in session_columns:
         raise RuntimeError(
-            "Database schema is out of date; run `flask migrate` before "
-            "starting the web process."
+            "Database schema is not compatible with this version; start with a "
+            "fresh database (see README)."
         )
 
 
 def run_schema_migrations() -> None:
-    """Create tables and apply additive upgrades in one explicit step."""
+    """Create the current baseline schema on a fresh database."""
     db.create_all()
-    _ensure_schema()
-
-
-def _ensure_schema() -> None:
-    """Additive SQLite upgrades for databases created before a feature.
-
-    ``db.create_all()`` creates new tables but never alters existing ones.
-    These ALTERs are idempotent and only add nullable/defaulted columns, so
-    they are safe to run on every boot.
-    """
-    from sqlalchemy import inspect, text
-
-    inspector = inspect(db.engine)
-    statements: list[str] = []
-
-    user_columns = {column["name"] for column in inspector.get_columns("users")}
-    if "session_token" not in user_columns:
-        # Existing rows receive individual random values below before the
-        # unique index is created. Numeric Flask-Login cookies are deliberately
-        # not accepted after this migration, so old sessions are logged out.
-        statements.append(
-            "ALTER TABLE users ADD COLUMN session_token "
-            "VARCHAR(64) NOT NULL DEFAULT ''"
-        )
-    if "dart_sets_enabled" not in user_columns:
-        statements.append(
-            "ALTER TABLE users ADD COLUMN dart_sets_enabled "
-            "BOOLEAN NOT NULL DEFAULT 0"
-        )
-    if "theme" not in user_columns:
-        statements.append(
-            "ALTER TABLE users ADD COLUMN theme "
-            "VARCHAR(20) NOT NULL DEFAULT 'dracula'"
-        )
-    if "outchart_routes" not in user_columns:
-        statements.append(
-            "ALTER TABLE users ADD COLUMN outchart_routes "
-            "JSON NOT NULL DEFAULT '{}'"
-        )
-    if "timezone" not in user_columns:
-        statements.append(
-            "ALTER TABLE users ADD COLUMN timezone "
-            "VARCHAR(64) NOT NULL DEFAULT 'UTC'"
-        )
-
-    session_columns = {
-        column["name"] for column in inspector.get_columns("play_sessions")
-    }
-    if "dart_set_id" not in session_columns:
-        statements.append(
-            "ALTER TABLE play_sessions ADD COLUMN dart_set_id INTEGER "
-            "REFERENCES dart_sets(id) ON DELETE SET NULL"
-        )
-    if "dart_set_name" not in session_columns:
-        statements.append(
-            "ALTER TABLE play_sessions ADD COLUMN dart_set_name "
-            "VARCHAR(80) NOT NULL DEFAULT ''"
-        )
-    if "darts_thrown" not in session_columns:
-        statements.append(
-            "ALTER TABLE play_sessions ADD COLUMN darts_thrown INTEGER"
-        )
-
-    cycle_columns = {
-        column["name"] for column in inspector.get_columns("challenge_cycles")
-    }
-    if "program_started_at" not in cycle_columns:
-        statements.append(
-            "ALTER TABLE challenge_cycles ADD COLUMN program_started_at DATE"
-        )
-    if "week_dates" not in cycle_columns:
-        statements.append(
-            "ALTER TABLE challenge_cycles ADD COLUMN week_dates JSON"
-        )
-    if "skipped_weeks" not in cycle_columns:
-        statements.append(
-            "ALTER TABLE challenge_cycles ADD COLUMN skipped_weeks "
-            "JSON NOT NULL DEFAULT '[]'"
-        )
-
-    with db.engine.begin() as connection:
-        for statement in statements:
-            connection.execute(text(statement))
-        # Traditional was replaced by Steel; carry an existing choice over.
-        connection.execute(
-            text("UPDATE users SET theme = 'steel' WHERE theme = 'traditional'")
-        )
-
-        from .models import new_session_token
-
-        missing_tokens = connection.execute(
-            text("SELECT id FROM users WHERE session_token IS NULL OR session_token = ''")
-        ).fetchall()
-        for row in missing_tokens:
-            connection.execute(
-                text("UPDATE users SET session_token = :token WHERE id = :id"),
-                {"token": new_session_token(), "id": row.id},
-            )
-        connection.execute(
-            text(
-                "CREATE UNIQUE INDEX IF NOT EXISTS ix_users_session_token "
-                "ON users (session_token)"
-            )
-        )
-
-        # Backfill darts thrown once, in chunks, so the stats rewrite can read a
-        # plain integer column instead of decoding every attempt's visits JSON.
-        from .games import GAME_BY_SLUG
-
-        last_id = 0
-        while True:
-            rows = connection.execute(
-                text(
-                    "SELECT id, game_slug, visits FROM play_sessions "
-                    "WHERE darts_thrown IS NULL AND id > :last ORDER BY id "
-                    "LIMIT 500"
-                ),
-                {"last": last_id},
-            ).fetchall()
-            if not rows:
-                break
-            for row in rows:
-                last_id = row.id
-                game = GAME_BY_SLUG.get(row.game_slug)
-                if game is None:
-                    continue
-                visits = row.visits
-                if isinstance(visits, str):
-                    try:
-                        visits = json.loads(visits)
-                    except ValueError:
-                        continue
-                connection.execute(
-                    text(
-                        "UPDATE play_sessions SET darts_thrown = :darts "
-                        "WHERE id = :id"
-                    ),
-                    {"darts": game.darts_for_visits(visits), "id": row.id},
-                )
-
-        connection.execute(
-            text(
-                "CREATE INDEX IF NOT EXISTS ix_play_sessions_user_mode_played "
-                "ON play_sessions (user_id, mode, played_at)"
-            )
-        )
-        connection.execute(
-            text(
-                "CREATE INDEX IF NOT EXISTS ix_play_sessions_user_game_variant "
-                "ON play_sessions (user_id, game_slug, variant)"
-            )
-        )
-
-        # Existing cycles that already have challenge attempts have started;
-        # backfill the frozen start marker so week 1 never slides for them.
-        connection.execute(
-            text(
-                "UPDATE challenge_cycles SET program_started_at = ("
-                "SELECT MIN(play_sessions.played_at) FROM play_sessions "
-                "WHERE play_sessions.cycle_id = challenge_cycles.id "
-                "AND play_sessions.mode = 'challenge'"
-                ") WHERE program_started_at IS NULL AND EXISTS ("
-                "SELECT 1 FROM play_sessions "
-                "WHERE play_sessions.cycle_id = challenge_cycles.id "
-                "AND play_sessions.mode = 'challenge'"
-                ")"
-            )
-        )
-
-    from .cycles import repair_empty_duplicate_cycles
-
-    removed, ambiguous = repair_empty_duplicate_cycles()
-    if removed:
-        current_app.logger.warning(
-            "Removed %d empty duplicate challenge cycles during schema repair.",
-            removed,
-        )
-    if ambiguous:
-        current_app.logger.warning(
-            "%d duplicate cycle groups contain attempts in multiple cycles and "
-            "were left unchanged for manual review.",
-            ambiguous,
-        )
 
 
 def _ensure_sqlite_directory(app: Flask) -> None:
@@ -472,18 +283,12 @@ def _register_context(app: Flask) -> None:
             "APP_NAME": app.config["APP_NAME"],
             "APP_SHORT_NAME": app.config["APP_SHORT_NAME"],
             "GAMES": GAMES,
-            "ALL_GAMES": ALL_GAMES,
             "BONUS_GAMES": BONUS_GAMES,
             "GAME_BY_SLUG": GAME_BY_SLUG,
             "PROGRAM_SEQUENCE": PROGRAM_SEQUENCE,
             "WEEKS": WEEKS,
-            "VISITS_PER_SESSION": VISITS_PER_SESSION,
             "TOTAL_MAX_POINTS": TOTAL_MAX_POINTS,
             "PROGRAM_MAX_POINTS": PROGRAM_MAX_POINTS,
-            "week_pairs": week_pairs,
-            "game_for_week": game_for_week,
-            "phase_for_week": phase_for_week,
-            "current_year": date.today().year,
         }
 
     @app.template_filter("num")
@@ -504,13 +309,6 @@ def _register_context(app: Flask) -> None:
         if isinstance(value, (date, datetime)):
             return f"{value:%b} {value.day} {value:%Y}"
         return value
-
-    @app.template_filter("pct")
-    def format_pct(value):
-        try:
-            return f"{float(value):.0f}%"
-        except (TypeError, ValueError):
-            return value
 
     @app.template_filter("secondary")
     def format_secondary(value, game):

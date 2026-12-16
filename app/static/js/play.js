@@ -6,12 +6,6 @@
   if (!root) return;
 
   var config = JSON.parse(root.dataset.config);
-  var initial = [];
-  try {
-    initial = JSON.parse(root.dataset.initial || "[]");
-  } catch (err) {
-    initial = [];
-  }
   var saveUrl = root.dataset.saveUrl;
   var backUrl = root.dataset.backUrl;
   var mode = root.dataset.mode;
@@ -36,12 +30,6 @@
   var IS_BOBS = config.scoring === "bobs27";
   var IS_CRICKET = config.pad === "cricket";
   var OPEN = !!config.openEnded;
-  var MISS_VALUE = 0;
-  if (config.dartOptions && config.dartOptions.length) {
-    config.dartOptions.forEach(function (option) {
-      if (option.value === 0) MISS_VALUE = 0;
-    });
-  }
   // Dart games normally count darts matching the bonus dart as the secondary
   // stat. Open-ended bull practice scores 25 and 50, so only bulls (the
   // highest dart value) count.
@@ -56,17 +44,13 @@
   }
   var visits;
   if (OPEN) {
-    visits = initial.slice();
-    TOTAL = visits.length;
+    visits = [];
+    TOTAL = 0;
   } else {
     visits = new Array(TOTAL).fill(null);
-    initial.slice(0, TOTAL).forEach(function (value, index) {
-      visits[index] = value;
-    });
   }
   truncateAfterBust();
   ensureOpenRound();
-  var initialVisits = visits.slice();
   var cursor = isBusted() ? bustIndex() : firstEmpty(0);
   var pending = null;
   var saving = false;
@@ -730,7 +714,7 @@
     if (config.entry === "darts") {
       var darts = dartsForInput();
       for (var i = 0; i < darts.length; i += 1) {
-        if (!filled(darts[i])) darts[i] = MISS_VALUE;
+        if (!filled(darts[i])) darts[i] = 0;
       }
       value = darts.slice(0, 3);
     } else if (pending !== null && pending !== undefined) {
@@ -1045,17 +1029,8 @@
     if (allowLeave) return false;
     if (saving) return true;
     if (hasPendingInput()) return true;
-    var length = Math.max(visits.length, initialVisits.length);
-    for (var i = 0; i < length; i += 1) {
-      var now = visits[i];
-      var then = initialVisits[i];
-      var nowEmpty = !filled(now);
-      var thenEmpty = !filled(then);
-      if (nowEmpty && thenEmpty) continue;
-      if (nowEmpty !== thenEmpty) return true;
-      if (JSON.stringify(now) !== JSON.stringify(then)) return true;
-    }
-    return false;
+    // Attempts always start blank; any filled round is unsaved progress.
+    return visits.some(filled);
   }
 
   window.addEventListener("beforeunload", function (event) {

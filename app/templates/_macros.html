@@ -14,9 +14,9 @@
   </div>
 {%- endmacro %}
 
-{% macro progress_bar(value, maximum, tone='neon', label='Progress') -%}
+{% macro progress_bar(value, maximum, label='Progress') -%}
   {% set pct = (value / maximum * 100) if maximum else 0 %}
-  <div class="meter meter-{{ tone }}" role="progressbar" aria-label="{{ label }}" aria-valuenow="{{ value }}" aria-valuemin="0" aria-valuemax="{{ maximum or 0 }}">
+  <div class="meter" role="progressbar" aria-label="{{ label }}" aria-valuenow="{{ value }}" aria-valuemin="0" aria-valuemax="{{ maximum or 0 }}">
     <span style="width: {{ '%.1f'|format(pct if pct <= 100 else 100) }}%"></span>
   </div>
   <div class="meter-caption"><span>{{ value|num }}</span><span>{{ maximum|num if maximum else '—' }}</span></div>
@@ -62,7 +62,7 @@
   {% endfor %}
 {%- endmacro %}
 
-{% macro attempt_row(session, game, show_actions=True) -%}
+{% macro attempt_row(session, game) -%}
   <tr>
     <td data-label="Date">{{ session.played_at|datefmt }}</td>
     <td data-label="Mode">{{ session_mode(session) }}</td>
@@ -75,14 +75,12 @@
     </td>
     <td data-label="Points" class="cell-score {{ 'is-negative' if session.points < 0 }}">{{ session.points }}{% if game.max_points %}<small>/{{ game.max_points }}</small>{% endif %}</td>
     <td data-label="Results">{{ session.secondary|secondary(game) }}</td>
-    <td data-label="Darts">{{ (session.darts_thrown if session.darts_thrown is not none else game.darts_for_visits(session.visits))|num }}</td>
-    {% if show_actions %}
-      <td data-label="Actions" class="cell-actions">
-        <form method="post" action="{{ url_for('main.delete_session', session_id=session.id) }}" data-confirm="Delete this attempt?">
-          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-          <button class="btn btn-danger btn-xs" type="submit">Delete</button>
-        </form>
-      </td>
-    {% endif %}
+    <td data-label="Darts">{{ (session.darts_thrown or 0)|num }}</td>
+    <td data-label="Actions" class="cell-actions">
+      <form method="post" action="{{ url_for('main.delete_session', session_id=session.id) }}" data-confirm="Delete this attempt?">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button class="btn btn-danger btn-xs" type="submit">Delete</button>
+      </form>
+    </td>
   </tr>
 {%- endmacro %}

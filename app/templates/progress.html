@@ -65,7 +65,7 @@
     {% else %}
       <div class="chart-empty">No attempts yet{% if game.max_points %} · {{ game.max_points }} available{% endif %}</div>
       {% if game.is_bonus %}
-        <a class="btn btn-ghost btn-sm" href="{{ url_for('main.play_game', slug=game.slug, mode='bonus', variant=variant.key if variant else None) }}">Play now</a>
+        <a class="btn btn-ghost btn-sm" href="{{ url_for('main.play_game', slug=game.slug, variant=variant.key if variant else None) }}">Play now</a>
       {% else %}
         <a class="btn btn-ghost btn-sm" href="{{ url_for('main.program') }}">View program</a>
       {% endif %}
@@ -125,7 +125,7 @@
       <span>Personal best coverage</span>
       <span>{{ '%.1f'|format(snapshot.game_pct) }}%</span>
     </div>
-    {{ progress_bar(snapshot.game_best_total, snapshot.total_max, 'neon', 'Personal best coverage') }}
+    {{ progress_bar(snapshot.game_best_total, snapshot.total_max, 'Personal best coverage') }}
   </div>
 </section>
 

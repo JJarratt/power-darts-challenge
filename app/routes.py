@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-from datetime import date
 
 from flask import (
     Blueprint,
@@ -37,7 +36,7 @@ from .cycles import (
     weekly_unlocked,
 )
 from .extensions import db
-from .games import ALL_GAMES, BONUS_GAMES, GAME_BY_SLUG, GAMES, WEEKS, Game
+from .games import BONUS_GAMES, GAME_BY_SLUG, GAMES, WEEKS, Game
 from .models import ChallengeCycle, PlaySession, user_today
 from .outchart import chart as outchart_data
 from .outchart import next_index, resolve_route, token_kind
@@ -279,7 +278,6 @@ def play(week: int):
         game=game,
         game_stats=game_stats_entry,
         config=game.config(),
-        initial_visits=[],
         back_url=url_for("main.week", week=week, cycle=cycle.id),
         initial_variant=game.default_variant,
         pb_by_variant=_pb_by_variant(game_stats_entry),
@@ -328,7 +326,6 @@ def play_game(slug: str):
         game=game,
         game_stats=game_stats_entry,
         config=game.config(),
-        initial_visits=[],
         back_url=url_for("main.games"),
         initial_variant=initial_variant,
         pb_by_variant=_pb_by_variant(game_stats_entry),
@@ -602,7 +599,6 @@ def progress():
                 "chart": line_chart(
                     entry["series"],
                     game.max_points,
-                    lower_is_better=game.lower_is_better,
                     min_value=None if game.scoring == "bobs27" else 0,
                 ),
             }
@@ -622,7 +618,6 @@ def progress():
                         "chart": line_chart(
                             stats["series"],
                             game.max_points,
-                            lower_is_better=game.lower_is_better,
                             min_value=None,
                         ),
                     }
@@ -636,7 +631,6 @@ def progress():
                     "chart": line_chart(
                         entry["series"],
                         game.max_points,
-                        lower_is_better=game.lower_is_better,
                         min_value=None,
                     ),
                 }

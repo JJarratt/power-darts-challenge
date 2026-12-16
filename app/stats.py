@@ -15,7 +15,7 @@ from sqlalchemy import func
 
 from .cycles import current_week, game_for_cycle_week, weekly_unlocked
 from .extensions import db
-from .games import ALL_GAMES, GAMES, GAME_BY_SLUG, Game
+from .games import ALL_GAMES, GAMES, Game
 from .models import ChallengeCycle, PlaySession, User, user_today
 
 # Only Double Trouble records exact double attempts for a checkout summary.
@@ -45,35 +45,6 @@ class AttemptFact:
     dart_set_name: str
     darts_thrown: int
     cycle: CycleRef | None = None
-
-    @property
-    def visits(self):  # templates may still reference it defensively
-        return None
-
-
-def _darts_from_visits(session: PlaySession) -> int:
-    game = GAME_BY_SLUG.get(session.game_slug)
-    return game.darts_for_visits(session.visits) if game else 0
-
-
-def _fact(session: PlaySession) -> AttemptFact:
-    """Convert a full ORM row (tests, legacy callers) to a light fact."""
-    return AttemptFact(
-        id=session.id,
-        game_slug=session.game_slug,
-        mode=session.mode,
-        variant=session.variant or "",
-        cycle_id=session.cycle_id,
-        week_index=session.week_index,
-        played_at=session.played_at,
-        points=session.points,
-        secondary=session.secondary,
-        dart_set_name=session.dart_set_name or "",
-        darts_thrown=session.darts_thrown
-        if session.darts_thrown is not None
-        else _darts_from_visits(session),
-        cycle=CycleRef(session.cycle.number) if session.cycle else None,
-    )
 
 
 def load_sessions(
@@ -136,10 +107,6 @@ def load_sessions(
     ]
 
 
-def _facts(sessions: list) -> list[AttemptFact]:
-    return [s if isinstance(s, AttemptFact) else _fact(s) for s in sessions]
-
-
 def filter_by_dart_set(
     sessions: list[AttemptFact], dart_set_name: str
 ) -> list[AttemptFact]:
@@ -183,8 +150,6 @@ def dart_set_breakdown(sessions: list[AttemptFact]) -> list[dict]:
 def _best(sessions: list[AttemptFact], game: Game) -> AttemptFact | None:
     if not sessions:
         return None
-    if game.lower_is_better:
-        return min(sessions, key=lambda s: (s.points, s.secondary, s.id))
     return max(sessions, key=lambda s: (s.points, s.secondary, -s.id))
 
 
@@ -345,7 +310,6 @@ def game_stats(
     include_series: bool = True,
 ) -> dict:
     """Stats for one game, optionally restricted to a variant."""
-    sessions = _facts(sessions)
     gs = [
         s
         for s in sessions
@@ -416,7 +380,6 @@ def week_summary(
     matching_sessions: list[AttemptFact] | None = None,
 ) -> dict:
     game = game_for_cycle_week(cycle, week)
-    sessions = _facts(sessions)
     candidates = (
         [s for s in sessions if s.week_index == week]
         if matching_sessions is None
@@ -566,7 +529,6 @@ def build_snapshot(
     today = today or user_today(user)
     if sessions is None:
         sessions = load_sessions(user.id)
-    sessions = _facts(sessions)
     cycles = sorted(user.cycles, key=lambda c: (c.start_date, c.number))
     active_cycle = cycle or user.cycle_on(today) or (cycles[-1] if cycles else None)
 

@@ -76,8 +76,4 @@ class Config:
     APP_NAME = "Power Darts Challenge"
     APP_SHORT_NAME = "Power Darts"
 
-    # Program.
-    WEEKS = 24
-    VISITS_PER_SESSION = 20
-
     MAX_SESSIONS_PER_PAGE = 100

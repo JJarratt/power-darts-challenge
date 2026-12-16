@@ -108,11 +108,14 @@ def test_admin_export_contains_safe_csv_tables(app, admin_client):
         assert dart_sets[0]["name"] == "'=SUM(1,1)"
         assert dart_sets[0]["weight_grams"] == "22.0"
 
-        attempts, _ = _read_csv(archive, "play_sessions.csv")
+        attempts, attempts_text = _read_csv(archive, "play_sessions.csv")
         assert len(attempts) == 1
         assert attempts[0]["game_slug"] == "double-trouble"
         assert len(json.loads(attempts[0]["visits"])) == 20
         assert attempts[0]["points"] == "300"
+        header = attempts_text.splitlines()[0]
+        for removed in ("metrics", "setup", "rules_version", "updated_at"):
+            assert removed not in header
 
         invites, invites_text = _read_csv(archive, "invites.csv")
         assert "token" not in invites_text

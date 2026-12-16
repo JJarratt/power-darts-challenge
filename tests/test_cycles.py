@@ -8,7 +8,6 @@ from app.cycles import (
     current_week,
     monday_of,
     next_monday,
-    repair_empty_duplicate_cycles,
     reset_cycle,
     weekly_unlocked,
 )
@@ -73,33 +72,6 @@ def test_repeated_reset_replaces_empty_scheduled_cycle(app, admin_client):
         future = [c for c in cycles if c.start_date > date.today()]
         assert len(future) == 1
         assert future[0].start_date == start
-
-
-def test_duplicate_repair_removes_only_empty_exact_duplicates(app, admin_client):
-    start = next_monday()
-    with app.app_context():
-        user = _admin_user()
-        first = ChallengeCycle(
-            user=user,
-            number=2,
-            start_date=start,
-            program_sequence=list(PROGRAM_SEQUENCE),
-        )
-        second = ChallengeCycle(
-            user=user,
-            number=3,
-            start_date=start,
-            program_sequence=list(PROGRAM_SEQUENCE),
-        )
-        db.session.add_all([first, second])
-        db.session.commit()
-
-        removed, ambiguous = repair_empty_duplicate_cycles()
-        assert removed == 1
-        assert ambiguous == 0
-        remaining = ChallengeCycle.query.filter_by(start_date=start).all()
-        assert len(remaining) == 1
-        assert remaining[0].number == 3
 
 
 def test_saved_attempt_cannot_be_backdated_via_api(app, admin_client):

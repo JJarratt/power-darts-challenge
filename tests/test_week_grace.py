@@ -5,9 +5,9 @@ from __future__ import annotations
 from datetime import date, timedelta
 
 import pytest
-from sqlalchemy import inspect, text
+from sqlalchemy import text
 
-from app import _ensure_schema, _verify_schema
+from app import _verify_schema
 from app.cycles import ensure_cycle, monday_of
 from app.extensions import db
 from app.models import ChallengeCycle, PlaySession, User, user_today
@@ -94,39 +94,6 @@ def test_week_date_overrides_drive_the_calendar(app):
         assert cycle.scheduled_end == cycle.week_end(24)
 
 
-def test_migration_adds_cycle_columns_and_backfills_started_at(app, admin_client):
-    response = admin_client.post(
-        "/api/sessions", json={"week": 1, "visits": [3] * 20}
-    )
-    assert response.status_code == 200
-    with app.app_context():
-        attempt = PlaySession.query.one()
-        played = attempt.played_at
-        with db.engine.begin() as connection:
-            connection.execute(
-                text("ALTER TABLE challenge_cycles DROP COLUMN skipped_weeks")
-            )
-            connection.execute(
-                text("ALTER TABLE challenge_cycles DROP COLUMN week_dates")
-            )
-            connection.execute(
-                text("ALTER TABLE challenge_cycles DROP COLUMN program_started_at")
-            )
-        db.session.expire_all()
-
-        _ensure_schema()
-
-        columns = {
-            column["name"]
-            for column in inspect(db.engine).get_columns("challenge_cycles")
-        }
-        assert {"program_started_at", "week_dates", "skipped_weeks"} <= columns
-        cycle = ChallengeCycle.query.one()
-        assert cycle.program_started_at == played
-        assert cycle.week_dates is None
-        assert cycle.skipped_weeks == []
-
-
 def test_schema_verification_requires_the_cycle_columns(app):
     with app.app_context():
         with db.engine.begin() as connection:
@@ -134,7 +101,5 @@ def test_schema_verification_requires_the_cycle_columns(app):
                 text("ALTER TABLE challenge_cycles DROP COLUMN skipped_weeks")
             )
         db.session.expire_all()
-        with pytest.raises(RuntimeError, match="flask migrate"):
+        with pytest.raises(RuntimeError, match="fresh database"):
             _verify_schema()
-        _ensure_schema()
-        _verify_schema()

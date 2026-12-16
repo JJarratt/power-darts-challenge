@@ -44,8 +44,10 @@ def test_saved_attempts_have_no_edit_affordance():
     assert ">Edit<" not in macros
     assert "edit_session" not in play
     assert "data-session-id" not in play
+    assert "data-initial" not in play
     assert 'request.args.get("edit"' not in routes
     assert '"preserve"' not in (ROOT / "app/static/js/play.js").read_text()
+    assert "initial_visits" not in routes
 
 
 def test_outchart_mobile_pills_are_full_bleed_and_follow_header_state():

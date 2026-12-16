@@ -103,10 +103,6 @@ class User(UserMixin, db.Model):
         return check_password_hash(self.password_hash, password)
 
     @property
-    def display_name(self) -> str:
-        return self.username
-
-    @property
     def timezone(self) -> str:
         return self.timezone_name or "UTC"
 
@@ -127,10 +123,6 @@ class User(UserMixin, db.Model):
         if self.cycles:
             return max(self.cycles, key=lambda c: (c.start_date, c.number))
         return None
-
-    @property
-    def active_cycle(self) -> "ChallengeCycle | None":
-        return self.cycle_on()
 
     def __repr__(self) -> str:  # pragma: no cover - debugging aid
         return f"<User {self.username!r}>"
@@ -189,10 +181,6 @@ class ChallengeCycle(db.Model):
     def scheduled_end(self) -> date:
         """The Sunday that closes a full 24-week cycle."""
         return self.week_end(24)
-
-    @property
-    def is_complete(self) -> bool:
-        return self.end_date is not None and self.end_date < user_today(self.user)
 
     @property
     def status(self) -> str:
@@ -310,18 +298,11 @@ class PlaySession(db.Model):
     played_at = db.Column(db.Date, default=date.today, nullable=False)
     points = db.Column(db.Integer, nullable=False, default=0)
     secondary = db.Column(db.Integer, nullable=False, default=0)
-    metrics = db.Column(db.JSON, nullable=False, default=dict)
-    setup = db.Column(db.JSON, nullable=False, default=dict)
     ended_reason = db.Column(db.String(32), nullable=False, default="complete")
-    rules_version = db.Column(db.String(32), nullable=False, default="")
     visits = db.Column(db.JSON, nullable=False, default=list)
     # Stamped at save time so aggregates never need to load the dart lists.
-    # NULL only on rows created before the column existed; _darts() falls back.
     darts_thrown = db.Column(db.Integer)
     created_at = db.Column(db.DateTime(timezone=True), default=utcnow, nullable=False)
-    updated_at = db.Column(
-        db.DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False
-    )
 
     user = db.relationship("User", back_populates="play_sessions")
     cycle = db.relationship("ChallengeCycle", back_populates="sessions")
@@ -330,15 +311,9 @@ class PlaySession(db.Model):
     __table_args__ = (
         Index("ix_play_sessions_user_cycle", "user_id", "cycle_id"),
         Index("ix_play_sessions_user_game", "user_id", "game_slug"),
+        Index("ix_play_sessions_user_mode_played", "user_id", "mode", "played_at"),
+        Index("ix_play_sessions_user_game_variant", "user_id", "game_slug", "variant"),
     )
-
-    @property
-    def is_challenge(self) -> bool:
-        return self.mode == "challenge"
-
-    @property
-    def is_bonus(self) -> bool:
-        return self.mode == "bonus"
 
     def __repr__(self) -> str:  # pragma: no cover
         return f"<PlaySession u{self.user_id} {self.mode} {self.game_slug} {self.points}pts>"
@@ -373,8 +348,6 @@ class Invite(db.Model):
     expires_at = db.Column(db.DateTime(timezone=True), nullable=False)
     used_at = db.Column(db.DateTime(timezone=True))
     created_at = db.Column(db.DateTime(timezone=True), default=utcnow, nullable=False)
-
-    created_by = db.relationship("User")
 
     @property
     def is_valid(self) -> bool:

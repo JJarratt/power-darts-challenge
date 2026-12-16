@@ -4,7 +4,7 @@
  * exists so the app can be installed and so navigation fails gracefully with
  * a styled offline page instead of a browser error.
  */
-const VERSION = "pdc-v10";
+const VERSION = "pdc-v11";
 const PRECACHE = `${VERSION}-precache`;
 const RUNTIME = `${VERSION}-runtime`;
 
@@ -17,7 +17,6 @@ const PRECACHE_URLS = [
   "/static/icons/icon.svg",
   "/static/icons/icon-192.png",
   "/static/icons/icon-512.png",
-  "/static/icons/icon-maskable.svg",
   "/static/icons/icon-maskable-512.png",
   "/static/icons/apple-touch-icon.png",
   "/static/icons/apple-touch-icon-167.png",

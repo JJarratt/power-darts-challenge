@@ -6,9 +6,9 @@ import re
 from datetime import date, datetime, timezone
 
 import pytest
-from sqlalchemy import inspect, text
+from sqlalchemy import text
 
-from app import _ensure_schema, _verify_schema
+from app import _verify_schema
 from app.extensions import db
 from app.models import User, user_today
 
@@ -118,27 +118,10 @@ def test_timezone_clock_uses_twelve_hour_time(app, admin_client, monkeypatch):
     )
 
 
-def test_migration_adds_timezone_defaulting_to_utc(app):
-    with app.app_context():
-        with db.engine.begin() as connection:
-            connection.execute(text("ALTER TABLE users DROP COLUMN timezone"))
-        db.session.expire_all()
-
-        _ensure_schema()
-
-        columns = {
-            column["name"] for column in inspect(db.engine).get_columns("users")
-        }
-        assert "timezone" in columns
-        assert User.query.one().timezone == "UTC"
-
-
 def test_schema_verification_requires_the_timezone_column(app):
     with app.app_context():
         with db.engine.begin() as connection:
             connection.execute(text("ALTER TABLE users DROP COLUMN timezone"))
         db.session.expire_all()
-        with pytest.raises(RuntimeError, match="flask migrate"):
+        with pytest.raises(RuntimeError, match="fresh database"):
             _verify_schema()
-        _ensure_schema()
-        _verify_schema()

@@ -47,7 +47,6 @@
      data-game="{{ game.slug }}"
      data-week="{{ week if week else '' }}"
      data-config='{{ config|tojson }}'
-     data-initial='{{ initial_visits|tojson }}'
      data-variant="{{ initial_variant }}"
      data-pb='{{ pb_by_variant|tojson }}'
      data-checkout-by-variant='{{ (game_stats.checkout_variants or {})|tojson }}'

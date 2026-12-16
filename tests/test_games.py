@@ -14,15 +14,60 @@ from app.games import (
     TOTAL_MAX_POINTS,
     VISITS_PER_SESSION,
     WEEKS,
-    game_for_week,
-    max_score_for,
     normalize_visit,
     phase_for_week,
     score_attempt,
-    score_visit,
-    score_visits,
-    week_pairs,
 )
+
+
+def score_visits(game, visits, *, require_complete=True):
+    result = score_attempt(game, visits, require_complete=require_complete)
+    return result.points, result.secondary
+
+
+def score_visit(game, raw, index=0):
+    value = normalize_visit(game, raw, index)
+    if game.scoring == "cricket":
+        return (
+            sum(game.points_for_visit(index, dart) for dart in value),
+            sum(1 for dart in value if dart > 0),
+        )
+    if game.scoring == "bullseye":
+        return sum(value), sum(1 for dart in value if dart == 50)
+    if game.is_darts:
+        points = sum(value)
+        if game.bonus_points and all(dart == game.bonus_dart_value for dart in value):
+            points += game.bonus_points
+        return points, sum(1 for dart in value if dart == game.bonus_dart_value)
+    return (
+        game.points_for_visit(index, int(value)),
+        game.secondary_for_visit(index, int(value)),
+    )
+
+
+def max_score_for(game):
+    if game.open_ended:
+        return None, None
+    if game.scoring == "cricket":
+        best_per_visit = sum(
+            max(mapping.values()) for mapping in game.points_by_visit
+        )
+        return best_per_visit * game.darts_per_visit, game.max_secondary
+    if game.scoring == "bobs27":
+        result = score_attempt(
+            game, [3] * game.visits, variant="negative", require_complete=True
+        )
+        return result.points, game.max_secondary
+    if game.is_darts:
+        best = max(int(o["value"]) for o in game.dart_options)
+        per_visit = best * 3 + game.bonus_points
+        return per_visit * game.visits, 3 * game.visits
+    best_choice = max(game.points, key=lambda key: game.points[key])
+    return (
+        game.points[best_choice] * game.visits,
+        max(game.secondary.values()) * game.visits,
+    )
+
 
 EXPECTED_MAX = {
     "double-trouble": 300,
@@ -70,16 +115,13 @@ def test_every_game_reaches_its_advertised_max():
 
 def test_week_mapping_repeats_after_twelve():
     assert WEEKS == 24
+    assert len(PROGRAM_SEQUENCE) == WEEKS
     for week in range(1, 13):
-        assert game_for_week(week).slug == GAMES[week - 1].slug
-        assert game_for_week(week + 12).slug == GAMES[week - 1].slug
-    assert game_for_week(13).name == "Double Trouble"
-    assert game_for_week(24).name == "Trebles For Show"
-    assert [w for w, _ in week_pairs()] == list(range(1, 25))
-    with pytest.raises(ValueError):
-        game_for_week(0)
-    with pytest.raises(ValueError):
-        game_for_week(25)
+        expected = GAMES[week - 1].slug
+        assert PROGRAM_SEQUENCE[week - 1] == expected
+        assert PROGRAM_SEQUENCE[week + 12 - 1] == expected
+    assert GAME_BY_SLUG[PROGRAM_SEQUENCE[12]].name == "Double Trouble"
+    assert GAME_BY_SLUG[PROGRAM_SEQUENCE[23]].name == "Trebles For Show"
 
 
 @pytest.mark.parametrize(

@@ -41,19 +41,6 @@ def test_api_rejects_any_edit_payload(admin_client, bad_id):
     assert "cannot be edited" in response.get_json()["error"]
 
 
-def test_setup_metadata_is_bounded(admin_client):
-    response = admin_client.post(
-        "/api/sessions",
-        json={
-            "week": 1,
-            "visits": [3] * 20,
-            "setup": {"blob": "x" * 5000},
-        },
-    )
-    assert response.status_code == 400
-    assert "setup" in response.get_json()["error"]
-
-
 def test_edit_payload_leaves_stored_attempt_unchanged(app, admin_client):
     created = admin_client.post(
         "/api/sessions", json={"week": 1, "visits": [3] * 20}
