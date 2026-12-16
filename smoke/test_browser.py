@@ -242,6 +242,12 @@ def test_outchart_tap_to_cycle_persists(page, base_url):
         const badges = [...document.querySelectorAll('.outchart-out')]
           .map((el) => style(el).join('|'));
         const single = document.querySelector('.dart.is-s');
+        const pillFontSizes = [...document.querySelectorAll('.outchart-out, .dart')]
+          .map((el) => getComputedStyle(el).fontSize);
+        const pillHeights = [...document.querySelectorAll('.outchart-out, .dart')]
+          .map((el) => el.offsetHeight);
+        const pillFonts = [...document.querySelectorAll('.outchart-out, .dart')]
+          .map((el) => getComputedStyle(el).fontFamily);
         return {
           badgeColours: [...new Set(badges)],
           bull: style(document.querySelector('.dart.is-bull')),
@@ -250,6 +256,9 @@ def test_outchart_tap_to_cycle_persists(page, base_url):
           singleText: single.textContent,
           singleFontSize: getComputedStyle(single).fontSize,
           outFontSize: getComputedStyle(document.querySelector('.outchart-out')).fontSize,
+          pillFontSizes: [...new Set(pillFontSizes)],
+          pillHeights: [...new Set(pillHeights)],
+          pillFonts: [...new Set(pillFonts)],
         };
     }""")
     assert len(colours["badgeColours"]) == 1
@@ -257,6 +266,10 @@ def test_outchart_tap_to_cycle_persists(page, base_url):
     assert colours["bull"] != colours["treble"]
     assert not colours["singleText"].startswith("S")
     assert colours["singleFontSize"] == colours["outFontSize"]
+    assert len(colours["pillFontSizes"]) == 1
+    assert len(colours["pillHeights"]) == 1
+    assert len(colours["pillFonts"]) == 1
+    assert "Inter" in colours["pillFonts"][0]
 
     # Tapping the first pill jumps straight to the low bands; the ribbon stays
     # at its initial position and selection rather than following the scroll.
