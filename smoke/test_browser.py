@@ -241,16 +241,22 @@ def test_outchart_tap_to_cycle_persists(page, base_url):
         };
         const badges = [...document.querySelectorAll('.outchart-out')]
           .map((el) => style(el).join('|'));
+        const single = document.querySelector('.dart.is-s');
         return {
           badgeColours: [...new Set(badges)],
           bull: style(document.querySelector('.dart.is-bull')),
           double: style(document.querySelector('.dart.is-d')),
           treble: style(document.querySelector('.dart.is-t')),
+          singleText: single.textContent,
+          singleFontSize: getComputedStyle(single).fontSize,
+          outFontSize: getComputedStyle(document.querySelector('.outchart-out')).fontSize,
         };
     }""")
     assert len(colours["badgeColours"]) == 1
     assert colours["bull"] == colours["double"]
     assert colours["bull"] != colours["treble"]
+    assert not colours["singleText"].startswith("S")
+    assert colours["singleFontSize"] == colours["outFontSize"]
 
     # Tapping the first pill jumps straight to the low bands; the ribbon stays
     # at its initial position and selection rather than following the scroll.

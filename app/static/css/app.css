@@ -852,7 +852,12 @@ button.outchart-row:focus-visible {
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--line-rgb) 65%, transparent);
 }
 .outchart-route .dart.is-s,
-.outchart-route .dart.is-s25 { background: var(--oc-single-bg); color: var(--oc-single-fg); }
+.outchart-route .dart.is-s25 {
+  background: var(--oc-single-bg);
+  color: var(--oc-single-fg);
+  /* Singles show just the number, sized to match the out score badge. */
+  font-size: 14px;
+}
 /* Steeltip singles are pure white on white rows, so they carry the ring
    treatment instead of blending into the background. */
 [data-theme="steel"] .outchart-route .dart.is-s,
@@ -908,6 +913,8 @@ button.outchart-row:focus-visible {
   .outchart-row { grid-template-columns: 60px minmax(0, 1fr) 10px; min-height: 54px; padding: 8px 12px; }
   .outchart-out { font-size: 16px; }
   .outchart-route .dart { font-size: 14px; padding: 9px 6px; }
+  .outchart-route .dart.is-s,
+  .outchart-route .dart.is-s25 { font-size: 16px; }
   .outchart-dot { width: 7px; height: 7px; }
 }
 @media (prefers-reduced-motion: reduce) {

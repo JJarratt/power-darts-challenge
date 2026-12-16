@@ -10,6 +10,10 @@
     return "is-" + token.charAt(0).toLowerCase();
   }
 
+  function tokenLabel(token) {
+    return token.charAt(0) === "S" ? token.slice(1) : token;
+  }
+
   function renderRoute(row, route) {
     var routeEl = row.querySelector(".outchart-route");
     if (!routeEl) return;
@@ -17,7 +21,7 @@
     route.forEach(function (token) {
       var cell = document.createElement("span");
       cell.className = "dart " + tokenClass(token);
-      cell.textContent = token;
+      cell.textContent = tokenLabel(token);
       routeEl.appendChild(cell);
     });
     for (var i = route.length; i < 3; i += 1) {

@@ -32,7 +32,7 @@
                 <span class="outchart-out">{{ entry.score }}</span>
                 <span class="outchart-route">
                   {% for token in row.route %}
-                    <span class="dart is-{{ token_kind(token) }}">{{ token }}</span>
+                    <span class="dart is-{{ token_kind(token) }}">{{ token_label(token) }}</span>
                   {% endfor %}
                   {% for _ in range(3 - row.route|length) %}
                     <span class="dart is-empty" aria-hidden="true"></span>
@@ -47,7 +47,7 @@
               <span class="outchart-out">{{ entry.score }}</span>
               <span class="outchart-route">
                 {% for token in row.route %}
-                  <span class="dart is-{{ token_kind(token) }}">{{ token }}</span>
+                  <span class="dart is-{{ token_kind(token) }}">{{ token_label(token) }}</span>
                 {% endfor %}
                 {% for _ in range(3 - row.route|length) %}
                   <span class="dart is-empty" aria-hidden="true"></span>

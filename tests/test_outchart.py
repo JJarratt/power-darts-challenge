@@ -15,6 +15,7 @@ from app.outchart import (
     resolve_route,
     route_total,
     token_kind,
+    token_label,
     token_value,
 )
 
@@ -85,6 +86,24 @@ def test_37_has_a_single_1_d18_alternative():
     entry = chart().entries[37]
     assert ("S1", "D18") in entry.alternatives
     assert entry.labels[entry.alternatives.index(("S1", "D18"))] == "finish"
+
+
+def test_single_token_labels_drop_the_s_prefix():
+    assert token_label("S20") == "20"
+    assert token_label("S1") == "1"
+    assert token_label("D20") == "D20"
+    assert token_label("T20") == "T20"
+    assert token_label("BULL") == "BULL"
+    assert token_label("25") == "25"
+
+
+def test_outchart_page_shows_bare_single_numbers(admin_client):
+    page = admin_client.get("/outchart")
+    row50 = _row_segment(page.data, 50)
+    assert b">10<" in row50
+    assert b">S10<" not in row50
+    # Semantic token names remain available to assistive technology.
+    assert b"50, S10 D20." in row50
 
 
 def test_route_tokens_are_valid_and_typed():

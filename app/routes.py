@@ -39,7 +39,7 @@ from .extensions import db
 from .games import BONUS_GAMES, GAME_BY_SLUG, GAMES, WEEKS, Game
 from .models import ChallengeCycle, PlaySession, user_today
 from .outchart import chart as outchart_data
-from .outchart import next_index, resolve_route, token_kind
+from .outchart import next_index, resolve_route, token_kind, token_label
 from .stats import (
     bobs27_checkout_stats,
     build_snapshot,
@@ -364,6 +364,7 @@ def outchart():
         "outchart.html",
         bands=bands,
         token_kind=token_kind,
+        token_label=token_label,
     )
 
 
