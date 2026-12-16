@@ -54,7 +54,7 @@
             </div>
           {% endif %}
           <div class="btn-row game-card-actions">
-            <a class="btn btn-primary btn-sm" href="{{ url_for('main.play_game', slug=game.slug, mode='bonus') }}">Play</a>
+            <a class="btn btn-primary btn-sm" href="{{ url_for('main.play_game', slug=game.slug) }}">Play</a>
           </div>
         </article>
       {% endfor %}

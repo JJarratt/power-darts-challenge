@@ -165,8 +165,10 @@ On a phone or desktop, install it from the browser's install prompt, or
 **Share → Add to Home Screen** on iOS. Scores need a connection; if a
 home-screen icon looks stale after an update, remove and re-add it.
 
-Moving from another install? Copy the old `.env` and `data/app.db*` into the new
-checkout before `docker compose up`, then run the `chown` again.
+Moving from another install? Copy the `.env` and `data/app.db*` into the new
+checkout before `docker compose up`, then run the `chown` again. Database copies
+must have been created by a build with the current schema baseline; older
+databases need a fresh start rather than an in-place upgrade.
 
 ### Updating
 
@@ -177,9 +179,10 @@ curl -fsS http://localhost:8000/healthz && echo OK
 ```
 
 `--build` matters: the image contains the code from build time, so without it a
-pull changes nothing that is running. The container entrypoint runs the additive
-SQLite migration once before Gunicorn starts; don't start multiple web replicas
-against the same database file while it runs.
+pull changes nothing that is running. The container entrypoint runs
+`flask migrate` once before Gunicorn starts to create the current schema on a
+fresh database; don't start multiple web replicas against the same database
+file while it runs.
 
 ### HTTPS
 
@@ -206,9 +209,10 @@ Caddy handles certificates automatically. With nginx, forward `Host`,
   It excludes password hashes, session tokens, invite links and login-throttle
   data, and is intended for inspection/archival rather than database restore.
 - Deleting a player removes their cycles and attempts (database cascade).
-- Changes to the schema are additive and are applied by the container's
-  one-off migration step. A fresh database is still the cleanest option from a
-  much older copy.
+- The current schema is the minimum supported baseline. `flask migrate`
+  creates missing tables on a fresh database, but older/pre-baseline copies are
+  not upgraded in place — start those with a fresh database and recreate users
+  and invites.
 
 ## Development
 

@@ -592,12 +592,6 @@ small {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 1rem;
 }
-.grid-3 {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 1rem;
-}
-
 /* -- Panels -------------------------------------------------------------- */
 .panel {
   position: relative;
@@ -713,9 +707,6 @@ small {
   color: transparent;
   pointer-events: none;
 }
-.score-sm {
-  font-size: clamp(2rem, 6vw, 3.2rem);
-}
 .score-max {
   font-family: var(--font-mono);
   color: var(--muted);
@@ -750,13 +741,6 @@ small {
 }
 .pb-value small {
   color: var(--muted);
-}
-
-.trend-up {
-  color: var(--green);
-}
-.trend-down {
-  color: var(--red);
 }
 
 /** Outchart mobile-first reference (bands, equal-width rows, dart pills,
@@ -1095,9 +1079,6 @@ button.outchart-row:focus-visible {
 .stat-green .stat-value {
   color: var(--green);
 }
-.stat-orange .stat-value {
-  color: var(--orange);
-}
 
 .meter {
   height: 8px;
@@ -1112,9 +1093,6 @@ button.outchart-row:focus-visible {
   background: var(--neon);
   box-shadow: 0 0 14px rgb(var(--purple-rgb) / 0.4);
   transition: width 0.5s ease;
-}
-.meter-green span {
-  background: linear-gradient(90deg, var(--green), var(--cyan));
 }
 .meter-caption {
   display: flex;
@@ -1424,17 +1402,7 @@ table.table {
   color: var(--muted);
   font-size: 0.8rem;
 }
-.attempt-item.is-best {
-  border-color: rgb(var(--pink-rgb) / 0.5);
-  box-shadow: 0 0 0 1px rgb(var(--pink-rgb) / 0.15);
-}
-
 /* -- Forms --------------------------------------------------------------- */
-.form-card {
-  max-width: 460px;
-  margin: clamp(1.5rem, 6vw, 4rem) auto;
-}
-
 .field {
   margin-bottom: 1rem;
 }
@@ -2082,11 +2050,6 @@ table.table {
   color: var(--cyan);
 }
 
-.session-summary {
-  display: grid;
-  gap: 0.8rem;
-}
-
 .rules {
   margin: 0;
   color: var(--muted);
@@ -2651,9 +2614,6 @@ details.disclosure[open] summary {
   .live-panel {
     position: static;
   }
-  .grid-3 {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
 }
 
 @media (max-width: 720px) {
@@ -2723,8 +2683,7 @@ details.disclosure[open] summary {
     min-width: clamp(4.5rem, 22vw, 6.5rem);
     padding: 0.9rem 1rem;
   }
-  .grid-2,
-  .grid-3 {
+  .grid-2 {
     grid-template-columns: minmax(0, 1fr);
   }
   .choice-grid.cols-4 {

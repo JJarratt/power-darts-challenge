@@ -55,7 +55,7 @@ def _export_value(value):
     else:
         value = str(value)
     # Guard spreadsheet applications against formula interpretation of
-    # user-controlled string values (usernames, dart set names, setup JSON, etc.).
+    # user-controlled string values (usernames, dart set names, etc.).
     if value.startswith(("=", "+", "-", "@")):
         value = "'" + value
     return value
@@ -129,14 +129,10 @@ def export_database():
                 "played_at",
                 "points",
                 "secondary",
-                "metrics",
-                "setup",
                 "ended_reason",
-                "rules_version",
                 "visits",
                 "darts_thrown",
                 "created_at",
-                "updated_at",
             ),
             PlaySession.query.order_by(PlaySession.id).all(),
         ),

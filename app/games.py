@@ -6,14 +6,14 @@ feedback only -- the server always recomputes the official score.
 
 The registry is intentionally generic. A future game can declare a different
 number of visits, a different number of darts per visit, a starting score,
-variants, extra result metrics, or a custom scoring strategy without changing
-the database schema or the play/history/progress templates.
+variants, or a custom scoring strategy without changing the database schema
+or the play/history/progress templates.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Iterable, Mapping, Sequence
+from typing import Mapping, Sequence
 
 WEEKS = 24
 VISITS_PER_SESSION = 20
@@ -30,21 +30,11 @@ class Variant:
 
 
 @dataclass(frozen=True)
-class Metric:
-    """An extra, named result tracked alongside the primary result."""
-
-    key: str
-    label: str
-    max_value: int | None = None
-
-
-@dataclass(frozen=True)
 class AttemptScore:
     """The official result of one attempt."""
 
     points: int
     secondary: int
-    metrics: Mapping[str, int]
     complete: bool
     ended_reason: str
 
@@ -95,9 +85,7 @@ class Game:
     secondary_by_visit: tuple[Mapping[int, int], ...] = ()
     finish_mode: str = "fixed"  # "fixed" | "bust"
     variants: tuple[Variant, ...] = ()
-    lower_is_better: bool = False
     score_unit: str = "points"
-    extra_metrics: tuple[Metric, ...] = ()
 
     # -- helpers ---------------------------------------------------------
     @property
@@ -139,12 +127,6 @@ class Game:
             return self.visit_label
         return self.tagline
 
-    def choice_label(self, value: int, index: int | None = None) -> str:
-        label = self.choice_labels.get(value)
-        if label:
-            return label
-        return str(value)
-
     def points_for_visit(self, index: int, value: int) -> int:
         if self.points_by_visit:
             return self.points_by_visit[index % len(self.points_by_visit)].get(value, 0)
@@ -159,32 +141,33 @@ class Game:
 
     def config(self) -> dict:
         """JSON-friendly payload consumed by the score pad."""
-        points_by_visit = [
-            {str(k): v for k, v in (self.points_by_visit[i].items() if self.points_by_visit else self.points.items())}
-            for i in range(self.visits)
-        ]
-        secondary_by_visit = [
-            {
-                str(k): v
-                for k, v in (
-                    self.secondary_by_visit[i].items()
-                    if self.secondary_by_visit
-                    else self.secondary.items()
-                )
-            }
-            for i in range(self.visits)
-        ]
+        # The pad falls back to ``points``/``secondary`` when a game has no
+        # per-visit maps, so only synthesise the larger per-visit arrays when
+        # the definition actually varies by visit. Open-ended games only need
+        # one target entry; the pad falls back to it as rounds grow.
+        points_by_visit = (
+            [
+                {str(k): v for k, v in mapping.items()}
+                for mapping in self.points_by_visit
+            ]
+            if self.points_by_visit and not self.open_ended
+            else []
+        )
+        secondary_by_visit = (
+            [
+                {str(k): v for k, v in mapping.items()}
+                for mapping in self.secondary_by_visit
+            ]
+            if self.secondary_by_visit and not self.open_ended
+            else []
+        )
+        target_count = 1 if self.open_ended else self.visits
         return {
-            "slug": self.slug,
             "name": self.name,
-            "kind": self.kind,
-            "category": self.category,
             "entry": self.entry,
             "maxPoints": self.max_points,
             "secondaryLabel": self.secondary_label,
-            "maxSecondary": self.max_secondary,
             "scoreUnit": self.score_unit,
-            "lowerIsBetter": self.lower_is_better,
             "choices": list(self.choices),
             "choiceLabels": {str(k): v for k, v in self.choice_labels.items()},
             "points": {str(k): v for k, v in self.points.items()},
@@ -195,14 +178,12 @@ class Game:
             "bonusPoints": self.bonus_points,
             "bonusDartValue": self.bonus_dart_value,
             "visits": self.visits,
-            "dartsPerVisit": self.darts_per_visit,
             "pad": self.pad,
             "openEnded": self.open_ended,
             "visitNoun": self.visit_noun,
-            "targets": [self.target_for_visit(i) for i in range(self.visits)],
+            "targets": [self.target_for_visit(i) for i in range(target_count)],
             "startPoints": self.start_points,
             "scoring": self.scoring,
-            "finishMode": self.finish_mode,
             "variants": [
                 {"key": v.key, "label": v.label, "description": v.description}
                 for v in self.variants
@@ -558,7 +539,6 @@ def _bobs27_definition() -> Game:
             Variant("classic", "Classic", "Game over at zero or below."),
             Variant("negative", "Negative", "Play all 21 rounds, even below zero."),
         ),
-        extra_metrics=(),
     )
 
 
@@ -660,25 +640,6 @@ PROGRAM_SEQUENCE: tuple[str, ...] = tuple(g.slug for g in GAMES) * 2
 TOTAL_MAX_POINTS: int = sum(g.max_points or 0 for g in GAMES)  # 4900
 
 
-def game_for_week(week: int) -> Game:
-    """Weeks 1-12 are games 1-12; weeks 13-24 repeat the same twelve in order."""
-    if not 1 <= week <= WEEKS:
-        raise ValueError(f"week must be between 1 and {WEEKS}")
-    return GAME_BY_SLUG[PROGRAM_SEQUENCE[week - 1]]
-
-
-def game_for_week_in_sequence(week: int, sequence: Sequence[str] | None = None) -> Game:
-    """Week lookup against a cycle's snapshotted sequence."""
-    if not 1 <= week <= len(sequence or PROGRAM_SEQUENCE):
-        raise ValueError(f"week must be between 1 and {len(sequence or PROGRAM_SEQUENCE)}")
-    slugs = sequence or PROGRAM_SEQUENCE
-    slug = slugs[week - 1]
-    game = GAME_BY_SLUG.get(slug)
-    if game is None:
-        raise ValueError(f"unknown game in program sequence: {slug}")
-    return game
-
-
 def phase_for_week(week: int) -> int:
     """Weeks 1-12 are phase 1; weeks 13-24 are phase 2."""
     if not 1 <= week <= WEEKS:
@@ -686,20 +647,9 @@ def phase_for_week(week: int) -> int:
     return 1 if week <= PHASE_WEEKS else 2
 
 
-def cycle_meta(week: int) -> tuple[int, int]:
-    """Backwards-compatible alias returning (phase, game order)."""
-    game = game_for_week(week)
-    return phase_for_week(week), game.order
-
-
-def week_pairs(sequence: Sequence[str] | None = None) -> list[tuple[int, Game]]:
-    slugs = sequence or PROGRAM_SEQUENCE
-    return [
-        (w, GAME_BY_SLUG[slug]) for w, slug in enumerate(slugs, start=1)
-    ]
-
-
-PROGRAM_MAX_POINTS: int = sum(game.max_points or 0 for _, game in week_pairs())  # 9800
+PROGRAM_MAX_POINTS: int = sum(
+    GAME_BY_SLUG[slug].max_points or 0 for slug in PROGRAM_SEQUENCE
+)  # 9800
 
 
 # ---------------------------------------------------------------------------
@@ -808,7 +758,6 @@ def score_attempt(
     return AttemptScore(
         points=points,
         secondary=secondary,
-        metrics={},
         complete=complete,
         ended_reason="complete" if complete else "partial",
     )
@@ -835,7 +784,6 @@ def _score_cricket(
     return AttemptScore(
         points=points,
         secondary=secondary,
-        metrics={},
         complete=complete,
         ended_reason="complete" if complete else "partial",
     )
@@ -878,7 +826,6 @@ def _score_bobs27(
     return AttemptScore(
         points=total,
         secondary=secondary,
-        metrics={},
         complete=complete,
         ended_reason=ended,
     )
@@ -910,7 +857,6 @@ def _score_bullseye(
     return AttemptScore(
         points=points,
         secondary=secondary,
-        metrics={},
         complete=complete,
         ended_reason="bust" if complete else "partial",
     )
@@ -981,17 +927,3 @@ def max_score_for(game: Game) -> tuple[int | None, int | None]:
         game.points[best_choice] * game.visits,
         max_secondary * game.visits,
     )
-
-
-def iter_week_games() -> Iterable[tuple[int, Game]]:
-    for week in range(1, WEEKS + 1):
-        yield week, game_for_week(week)
-
-
-def result_fields(game: Game, session) -> list[tuple[str, str]]:
-    """Human-readable result cells for tables (label, value)."""
-    count = session.secondary or 0
-    label = game.secondary_label
-    if count == 1 and label.lower().endswith("s"):
-        label = label[:-1]
-    return [(label, f"{count} {label.lower()}")]

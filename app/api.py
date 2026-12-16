@@ -2,9 +2,6 @@
 
 from __future__ import annotations
 
-import json
-from datetime import date
-
 from flask import Blueprint, jsonify, request, url_for
 from flask_login import current_user, login_required
 
@@ -18,7 +15,7 @@ from .cycles import (
     weekly_unlocked,
 )
 from .extensions import db
-from .games import ALL_GAMES, GAME_BY_SLUG, Game, validate_attempt
+from .games import GAME_BY_SLUG, Game, validate_attempt
 from .models import DartSet, PlaySession, user_today
 
 bp = Blueprint("api", __name__, url_prefix="/api")
@@ -45,26 +42,19 @@ def _previous_best(user_id: int, game: Game, variant: str) -> PlaySession | None
     )
     if game.has_variants:
         query = query.filter_by(variant=variant)
-    ordering = (
-        (PlaySession.points.asc(), PlaySession.secondary.asc(), PlaySession.id.asc())
-        if game.lower_is_better
-        else (
-            PlaySession.points.desc(),
-            PlaySession.secondary.desc(),
-            PlaySession.id.asc(),
-        )
-    )
-    return query.order_by(*ordering).first()
+    return query.order_by(
+        PlaySession.points.desc(),
+        PlaySession.secondary.desc(),
+        PlaySession.id.asc(),
+    ).first()
 
 
-def _is_better(
-    game: Game, points: int, secondary: int, previous: PlaySession | None
-) -> bool:
+def _is_better(points: int, secondary: int, previous: PlaySession | None) -> bool:
     if previous is None:
         return True
     candidate = (points, secondary)
     incumbent = (previous.points, previous.secondary)
-    return candidate < incumbent if game.lower_is_better else candidate > incumbent
+    return candidate > incumbent
 
 
 @bp.post("/sessions")
@@ -78,12 +68,6 @@ def save_session():
             payload[field], str
         ):
             return jsonify(ok=False, error=f"{field} must be a string."), 400
-
-    setup = payload.get("setup", {})
-    if not isinstance(setup, dict):
-        return jsonify(ok=False, error="setup must be an object."), 400
-    if len(json.dumps(setup, separators=(",", ":"))) > 4096:
-        return jsonify(ok=False, error="setup is too large."), 400
 
     cycle = ensure_cycle(current_user)
     # Persist a lazy rollover even if this save is rejected below.
@@ -193,12 +177,12 @@ def save_session():
     except ValueError as exc:
         return jsonify(ok=False, error=str(exc)), 400
 
-    # For edits, include the row's own old score: replacing the only attempt
-    # with a worse score is not a new PB. New attempts have no row yet.
+    # Saved attempts are immutable, so the previous best always comes from
+    # earlier rows and this attempt is compared against it as a new PB.
     previous = _previous_best(current_user.id, game, variant)
     previous_points = previous.points if previous else None
     previous_secondary = previous.secondary if previous else None
-    is_pb = _is_better(game, score.points, score.secondary, previous)
+    is_pb = _is_better(score.points, score.secondary, previous)
 
     dart_set = None
     if "dart_set_id" in payload:
@@ -236,10 +220,7 @@ def save_session():
     session.variant = variant
     session.points = score.points
     session.secondary = score.secondary
-    session.metrics = dict(score.metrics)
-    session.setup = setup
     session.ended_reason = score.ended_reason
-    session.rules_version = "1"
     session.visits = normalized
     session.darts_thrown = game.darts_for_visits(normalized)
     if dart_set is not None:

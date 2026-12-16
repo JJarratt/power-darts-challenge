@@ -9,7 +9,6 @@ def line_chart(
     series: Sequence[tuple],
     max_value: int | None,
     *,
-    lower_is_better: bool = False,
     min_value: int | None = None,
     width: int = 560,
     height: int = 150,
@@ -64,7 +63,7 @@ def line_chart(
             }
         )
 
-    best = min(scores) if lower_is_better else max(scores)
+    best = max(scores)
     pb_y = round(y_at(best), 2)
     baseline = round(y_at(low), 2)
 

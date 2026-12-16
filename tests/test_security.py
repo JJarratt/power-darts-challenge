@@ -5,10 +5,9 @@ from __future__ import annotations
 import re
 
 import pytest
-from sqlalchemy import text
 from werkzeug.middleware.proxy_fix import ProxyFix
 
-from app import _ensure_schema, create_app
+from app import create_app
 from app.config import Config
 from app.extensions import db
 from app.models import Invite, LoginAttempt, User
@@ -158,22 +157,6 @@ def test_placeholder_secret_fails_closed():
 
     with pytest.raises(RuntimeError, match="SECRET_KEY"):
         create_app(InsecureConfig)
-
-
-def test_session_token_migration_populates_existing_users(app):
-    with app.app_context():
-        # Simulate the pre-review schema without rebuilding production data.
-        with db.engine.begin() as connection:
-            connection.execute(text("DROP INDEX IF EXISTS ix_users_session_token"))
-            connection.execute(text("ALTER TABLE users DROP COLUMN session_token"))
-        db.session.expire_all()
-        _ensure_schema()
-        rows = db.session.execute(
-            text("SELECT session_token FROM users")
-        ).scalars().all()
-        assert rows
-        assert all(rows)
-        assert len(set(rows)) == len(rows)
 
 
 def test_targeted_invite_ignores_submitted_email_change(app, admin_client):

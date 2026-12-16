@@ -351,36 +351,3 @@ def reset_cycle(
     while number in existing:
         number += 1
     return _create_cycle(user, start, number)
-
-
-def repair_empty_duplicate_cycles() -> tuple[int, int]:
-    """Conservatively remove exact-start duplicates with no attempts.
-
-    Returns ``(removed, ambiguous_groups)``. A group containing attempts in more
-    than one cycle is left untouched, as are overlapping cycles with different
-    start dates; those need a human decision rather than destructive migration.
-    """
-    from .models import ChallengeCycle
-
-    groups: dict[tuple[int, date], list[ChallengeCycle]] = {}
-    for cycle in ChallengeCycle.query.all():
-        groups.setdefault((cycle.user_id, cycle.start_date), []).append(cycle)
-
-    removed = 0
-    ambiguous = 0
-    for duplicates in groups.values():
-        if len(duplicates) < 2:
-            continue
-        with_attempts = [c for c in duplicates if c.sessions]
-        if len(with_attempts) > 1:
-            ambiguous += 1
-            continue
-        keep = with_attempts[0] if with_attempts else max(
-            duplicates, key=lambda c: c.number
-        )
-        for cycle in duplicates:
-            if cycle.id != keep.id and not cycle.sessions:
-                db.session.delete(cycle)
-                removed += 1
-    db.session.commit()
-    return removed, ambiguous

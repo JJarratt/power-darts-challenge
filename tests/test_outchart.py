@@ -3,9 +3,9 @@
 from __future__ import annotations
 
 import pytest
-from sqlalchemy import inspect, text
+from sqlalchemy import text
 
-from app import _ensure_schema, _verify_schema
+from app import _verify_schema
 from app.extensions import db
 from app.models import User
 from app.outchart import (
@@ -137,44 +137,13 @@ def test_new_user_starts_with_no_custom_routes(app):
         assert user.outchart_routes == {}
 
 
-def test_migration_adds_outchart_routes_with_empty_default():
-    from app import create_app
-    from app.config import Config
-
-    class MigrationConfig(Config):
-        TESTING = True
-        WTF_CSRF_ENABLED = False
-        SECRET_KEY = "migration-test-secret-0123456789abcdef"
-        ADMIN_EMAIL = "migrate@test.local"
-        ADMIN_PASSWORD = "migrate-password"
-        ADMIN_USERNAME = "migrate"
-        SQLALCHEMY_DATABASE_URI = "sqlite:///:memory:"
-
-    application = create_app(MigrationConfig)
-    with application.app_context():
-        with db.engine.begin() as connection:
-            connection.execute(text("ALTER TABLE users DROP COLUMN outchart_routes"))
-        db.session.expire_all()
-
-        _ensure_schema()
-
-        columns = {
-            column["name"] for column in inspect(db.engine).get_columns("users")
-        }
-        assert "outchart_routes" in columns
-        user = User.query.one()
-        assert user.outchart_routes == {}
-
-
 def test_schema_verification_requires_the_outchart_column(app):
     with app.app_context():
         with db.engine.begin() as connection:
             connection.execute(text("ALTER TABLE users DROP COLUMN outchart_routes"))
         db.session.expire_all()
-        with pytest.raises(RuntimeError, match="flask migrate"):
+        with pytest.raises(RuntimeError, match="fresh database"):
             _verify_schema()
-        _ensure_schema()
-        _verify_schema()
 
 
 def _row_segment(page: bytes, score: int) -> bytes:

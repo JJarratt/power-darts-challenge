@@ -8,6 +8,8 @@ from __future__ import annotations
 
 from datetime import date, timedelta
 
+from sqlalchemy import inspect
+
 from app.cycles import monday_of
 from app.extensions import db
 from app.games import PROGRAM_SEQUENCE
@@ -144,10 +146,7 @@ def test_snapshot_game_stats_match_orm_reference(app):
             gs = [s for s in rows if s.game_slug == game.slug]
             best = None
             if gs:
-                if game.lower_is_better:
-                    best = min(gs, key=lambda s: (s.points, s.secondary, s.id))
-                else:
-                    best = max(gs, key=lambda s: (s.points, s.secondary, -s.id))
+                best = max(gs, key=lambda s: (s.points, s.secondary, -s.id))
             ordered = sorted(gs, key=lambda s: (s.played_at, s.id))
             assert entry["attempts"] == len(gs), game.slug
             assert entry["darts_thrown"] == sum(s.darts_thrown for s in gs)
@@ -168,29 +167,6 @@ def test_save_stamps_darts_thrown(app, admin_client):
     assert response.status_code == 200
     with app.app_context():
         assert PlaySession.query.one().darts_thrown == 60
-
-
-def test_migration_backfills_darts_thrown(app):
-    from app import _ensure_schema
-
-    with app.app_context():
-        user = User.query.filter_by(email="admin@test.local").one()
-        legacy = PlaySession(
-            user_id=user.id,
-            game_slug="bobs-27",
-            mode="bonus",
-            points=0,
-            secondary=0,
-            visits=[0] * 5,
-        )
-        db.session.add(legacy)
-        db.session.commit()
-        legacy_id = legacy.id
-        assert db.session.get(PlaySession, legacy_id).darts_thrown is None
-
-        _ensure_schema()
-
-        assert db.session.get(PlaySession, legacy_id).darts_thrown == 15
 
 
 def test_load_sessions_filters_narrow_queries(app):
@@ -292,3 +268,35 @@ def test_snapshot_numbers_are_pinned(app):
         assert breakdown[""] == (3, 144)
         assert breakdown["Bunting 18g"] == (2, 123)
         assert breakdown["Target 22g"] == (5, 207)
+
+
+def test_baseline_schema_declares_query_indexes(app):
+    with app.app_context():
+        indexes = {
+            row["name"]: tuple(row["column_names"])
+            for row in inspect(db.engine).get_indexes("play_sessions")
+        }
+        assert indexes["ix_play_sessions_user_mode_played"] == (
+            "user_id",
+            "mode",
+            "played_at",
+        )
+        assert indexes["ix_play_sessions_user_game_variant"] == (
+            "user_id",
+            "game_slug",
+            "variant",
+        )
+
+
+def test_baseline_schema_omits_removed_play_session_columns(app):
+    with app.app_context():
+        columns = {
+            column["name"]
+            for column in inspect(db.engine).get_columns("play_sessions")
+        }
+        assert not {
+            "metrics",
+            "setup",
+            "rules_version",
+            "updated_at",
+        } & columns
