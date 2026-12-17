@@ -26,6 +26,12 @@ just want to score.
 - **Yours to host.** Invite-only, Flask + SQLite, installable PWA, and three
   themes. No Node build step and no CDN assets.
 
+## Project documentation
+
+- [ARCHITECTURE.md](ARCHITECTURE.md) — structure, invariants and change hotspots.
+- [SECURITY.md](SECURITY.md) — threat model, safeguards and operational caveats.
+- [AGENTS.md](AGENTS.md) — working conventions for AI coding agents.
+
 ## The program
 
 ![The Double Trouble play screen in Blue Steeltip](docs/images/play-steeltip.png)
