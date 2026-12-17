@@ -219,21 +219,9 @@
         <tr><th>#</th><th>Game</th><th>Variant</th><th>Best</th><th>Max</th><th>Results</th><th>Attempts</th><th>Average</th></tr>
       </thead>
       <tbody>
-        {% for entry in snapshot.games %}
+        {% for row in all_time_rows %}
           <tr>
-            <td data-label="#">{{ entry.game.order }}</td>
-            <td data-label="Game">{{ entry.game.name }}</td>
-            <td data-label="Variant"><span class="muted">—</span></td>
-            <td data-label="Best" class="cell-score {{ 'is-negative' if entry.best_points < 0 }}">{{ entry.best_points }}</td>
-            <td data-label="Max" class="muted">{{ entry.game.max_points or '—' }}</td>
-            <td data-label="Results">{{ entry.best_secondary|secondary(entry.game) }}</td>
-            <td data-label="Attempts">{{ entry.attempts }}</td>
-            <td data-label="Average">{{ entry.average }}</td>
-          </tr>
-        {% endfor %}
-        {% for row in all_time_bonus_rows %}
-          <tr>
-            <td data-label="#">★</td>
+            <td data-label="#">{{ row.badge }}</td>
             <td data-label="Game">{{ row.game.name }}</td>
             <td data-label="Variant">{{ row.variant.label if row.variant else '—' }}</td>
             <td data-label="Best" class="cell-score {{ 'is-negative' if row.stats.best_points < 0 }}">{{ row.stats.best_points }}</td>

@@ -220,7 +220,6 @@ def week(week: int):
         visit_stats=visit_stats,
         cycle=selected,
         is_active_cycle=is_active,
-        is_current=current,
         locked=locked or skipped or missed,
         phase_locked=bool(phase_message),
         phase_message=phase_message,
@@ -502,12 +501,33 @@ def history():
     week_options = [
         (w, game_for_cycle_week(cycle_for_names, w).name) for w in range(1, WEEKS + 1)
     ]
-    snapshot = build_snapshot(current_user, active, include_comparison=False)
-    dart_options = (
-        dart_set_options(snapshot["sessions"], current_user.dart_sets)
-        if dart_tracking
-        else []
-    )
+    played_cycle_ids = {
+        row[0]
+        for row in db.session.query(PlaySession.cycle_id)
+        .filter(
+            PlaySession.user_id == current_user.id,
+            PlaySession.mode == "challenge",
+            PlaySession.cycle_id.is_not(None),
+        )
+        .distinct()
+    }
+    cycle_options = [
+        {"cycle": cycle}
+        for cycle in sorted(current_user.cycles, key=lambda c: (c.start_date, c.number))
+        if cycle.id in played_cycle_ids or cycle.id == active.id
+    ]
+    if dart_tracking:
+        dart_names = {
+            row[0]
+            for row in db.session.query(PlaySession.dart_set_name)
+            .filter_by(user_id=current_user.id)
+            .distinct()
+            if row[0]
+        }
+        dart_names.update(item.name for item in current_user.dart_sets)
+        dart_options = sorted(dart_names, key=str.lower)
+    else:
+        dart_options = []
     return render_template(
         "history.html",
         sessions=sessions,
@@ -518,13 +538,11 @@ def history():
         selected_dart_set=dart_set,
         dart_tracking=dart_tracking,
         dart_options=dart_options,
-        cycles=snapshot["cycles"],
-        cycle_options=cycle_choices(snapshot),
+        cycle_options=cycle_options,
         week_options=week_options,
         total=total,
         page=page,
         total_pages=total_pages,
-        per_page=per_page,
         history_page_url=history_page_url,
         showing_start=(page - 1) * per_page + 1 if sessions else 0,
         showing_end=(page - 1) * per_page + len(sessions),
@@ -588,7 +606,6 @@ def progress():
     cycle_games = [
         game_stats(game, cycle_sessions) for game in GAMES
     ] if summary else []
-
     challenge_entries = snapshot["games"] if scope == "all" else cycle_games
     chart_entries = []
     for entry in challenge_entries:
@@ -637,22 +654,23 @@ def progress():
                 }
             )
 
-    all_time_bonus_rows = []
-    for entry in snapshot["bonus_games"]:
-        game = entry["game"]
-        if game.variants:
-            for variant in game.variants:
-                all_time_bonus_rows.append(
-                    {
-                        "game": game,
-                        "variant": variant,
-                        "stats": entry["variant_stats"][variant.key],
-                    }
-                )
-        else:
-            all_time_bonus_rows.append(
-                {"game": game, "variant": None, "stats": entry}
-            )
+    all_time_rows = [
+        {
+            "badge": entry["game"].order,
+            "game": entry["game"],
+            "variant": None,
+            "stats": entry,
+        }
+        for entry in snapshot["games"]
+    ] + [
+        {
+            "badge": "★",
+            "game": row["game"],
+            "variant": row["variant"],
+            "stats": row["stats"],
+        }
+        for row in bonus_entries
+    ]
 
     darts_thrown = (
         snapshot["cycle_darts_thrown"]
@@ -667,8 +685,7 @@ def progress():
         scope=scope,
         chart_entries=chart_entries,
         bonus_entries=bonus_entries,
-        cycle_games=cycle_games,
-        all_time_bonus_rows=all_time_bonus_rows,
+        all_time_rows=all_time_rows,
         darts_thrown=darts_thrown,
         dart_tracking=dart_tracking,
         dart_options=dart_options,

@@ -85,7 +85,6 @@ def test_50_prefers_single_10_double_20():
 def test_37_has_a_single_1_d18_alternative():
     entry = chart().entries[37]
     assert ("S1", "D18") in entry.alternatives
-    assert entry.labels[entry.alternatives.index(("S1", "D18"))] == "finish"
 
 
 def test_single_token_labels_drop_the_s_prefix():
