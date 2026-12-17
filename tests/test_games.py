@@ -235,7 +235,7 @@ def test_registry_contract_for_every_game():
     for game in ALL_GAMES:
         assert game.visits > 0
         assert game.darts_per_visit > 0
-        assert game.entry in {"count", "finish", "darts"}
+        assert game.entry in {"count", "darts"}
         assert game.scoring in {"standard", "bobs27", "cricket", "bullseye"}
         assert game.secondary_label
         if game.entry == "darts":

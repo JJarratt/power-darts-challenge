@@ -116,6 +116,12 @@ def _account_redirect():
     return redirect(url_for("auth.change_password") + "#dart-sets")
 
 
+def _flash_form_errors(form) -> None:
+    for errors in form.errors.values():
+        for error in errors:
+            flash(error, "error")
+
+
 @bp.route("/login", methods=["GET", "POST"])
 def login():
     if current_user.is_authenticated:
@@ -338,9 +344,7 @@ def set_theme():
 def add_dart_set():
     form = DartSetForm()
     if not form.validate_on_submit():
-        for errors in form.errors.values():
-            for error in errors:
-                flash(error, "error")
+        _flash_form_errors(form)
         return _account_redirect()
 
     name = form.name.data.strip()
@@ -459,9 +463,7 @@ def toggle_dart_sets():
 def reset_challenge():
     form = ResetChallengeForm()
     if not form.validate_on_submit():
-        for errors in form.errors.values():
-            for error in errors:
-                flash(error, "error")
+        _flash_form_errors(form)
         return redirect(url_for("auth.change_password"))
 
     try:

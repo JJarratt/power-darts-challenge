@@ -48,7 +48,7 @@ class Game:
     max_points: int | None
     secondary_label: str
     max_secondary: int
-    entry: str  # "count" | "finish" | "darts"
+    entry: str  # "count" | "darts"
     tagline: str
     rules: str
     kind: str = "challenge"  # "challenge" | "bonus"
@@ -83,7 +83,6 @@ class Game:
     start_points: int = 0
     points_by_visit: tuple[Mapping[int, int], ...] = ()
     secondary_by_visit: tuple[Mapping[int, int], ...] = ()
-    finish_mode: str = "fixed"  # "fixed" | "bust"
     variants: tuple[Variant, ...] = ()
     score_unit: str = "points"
 
@@ -269,7 +268,7 @@ TWO_DART_COMBINATIONS = Game(
     max_points=300,
     secondary_label="Outs",
     max_secondary=20,
-    entry="finish",
+    entry="count",
     category="Checkouts",
     tagline="Three darts at each finish from 41 to 60.",
     rules=(
@@ -315,7 +314,7 @@ TONS_UP = Game(
     max_points=400,
     secondary_label="Outs",
     max_secondary=20,
-    entry="finish",
+    entry="count",
     category="Checkouts",
     tagline="Finish 100 on a double, as often as you can.",
     visit_label="100",
@@ -340,7 +339,7 @@ ROUTE_64 = Game(
     max_points=400,
     secondary_label="Outs",
     max_secondary=20,
-    entry="finish",
+    entry="count",
     category="Checkouts",
     tagline="Twenty visits to finish 64 in three darts.",
     visit_label="64",
@@ -364,7 +363,7 @@ EIGHTY_THREW = Game(
     max_points=400,
     secondary_label="Outs",
     max_secondary=20,
-    entry="finish",
+    entry="count",
     category="Checkouts",
     tagline="Finish 82 in two or three darts.",
     visit_label="82",
@@ -389,7 +388,7 @@ SHANGHAI_NIGHTS = Game(
     max_points=400,
     secondary_label="Outs",
     max_secondary=20,
-    entry="finish",
+    entry="count",
     category="Checkouts",
     tagline="Twenty visits to finish 120.",
     visit_label="120",
@@ -534,7 +533,6 @@ def _bobs27_definition() -> Game:
         visits=21,
         start_points=27,
         scoring="bobs27",
-        finish_mode="bust",
         variants=(
             Variant("classic", "Classic", "Game over at zero or below."),
             Variant("negative", "Negative", "Play all 21 rounds, even below zero."),
@@ -803,7 +801,7 @@ def _score_bobs27(
         value = int(raw)  # type: ignore[arg-type]
         total += game.points_for_visit(index, value)
         secondary += game.secondary_for_visit(index, value)
-        if game.finish_mode == "bust" and variant != "negative" and total <= 0:
+        if variant != "negative" and total <= 0:
             busted = True
             ended = "bust"
             if index < len(visits) - 1:
@@ -819,7 +817,7 @@ def _score_bobs27(
         complete = busted
 
     if require_complete and not complete:
-        if game.finish_mode == "bust" and variant != "negative":
+        if variant != "negative":
             raise ValueError("a classic attempt must bust or play all 21 rounds")
         raise ValueError(f"an attempt needs {game.visits} rounds")
 
