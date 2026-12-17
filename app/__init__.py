@@ -1,4 +1,10 @@
-"""Power Darts Challenge -- application factory."""
+"""Power Darts Challenge -- application factory.
+
+Wires configuration, SQLite pragmas/schema seeding, extensions, blueprints,
+Jinja helpers, CLI commands, error pages and security headers. Runtime business
+logic lives in the dedicated modules; this file is the composition root and is
+safe to import from tests via ``create_app(TestConfig)``.
+"""
 
 from __future__ import annotations
 
@@ -32,6 +38,15 @@ from .themes import THEMES, resolve_theme
 
 @event.listens_for(Engine, "connect")
 def _sqlite_pragmas(dbapi_connection, _connection_record):
+    """Apply required SQLite connection settings on every new connection.
+
+    Foreign-key enforcement is a correctness requirement (user cascades, dart
+    set SET NULL), so failure to enable/verify it raises immediately instead of
+    silently running without FK constraints. WAL and synchronous=NORMAL are
+    best-effort performance/concurrency settings: some filesystems reject WAL,
+    so those pragmas are allowed to fail without breaking the connection.
+    Non-SQLite backends are left untouched.
+    """
     if not isinstance(dbapi_connection, sqlite3.Connection):
         return
     cursor = dbapi_connection.cursor()
@@ -57,9 +72,18 @@ def _sqlite_pragmas(dbapi_connection, _connection_record):
 
 
 def create_app(config_object: type[Config] | object = Config) -> Flask:
+    """Create and fully configure a Flask application instance.
+
+    ``config_object`` can be the default class, a subclass (``TestConfig``) or
+    any object exposing Flask config attributes. Production-only safety checks
+    for secrets/admin passwords and schema verification are skipped under
+    ``TESTING``; every other environment fails fast on misconfiguration.
+    """
     app = Flask(__name__)
     app.config.from_object(config_object)
 
+    # Refuse weak/placeholder signing secrets outside tests; tests deliberately
+    # use short values and create throwaway databases.
     secret = str(app.config.get("SECRET_KEY") or "")
     placeholders = {
         "dev-only-insecure-change-me",
@@ -77,7 +101,9 @@ def create_app(config_object: type[Config] | object = Config) -> Flask:
 
     if app.config.get("TRUST_PROXY_HEADERS"):
         # Only safe when direct backend access is blocked and one trusted proxy
-        # supplies these headers. See .env.example.
+        # supplies these headers. ProxyFix rewrites REMOTE_ADDR/scheme/host from
+        # exactly one hop of X-Forwarded-* headers (used by login throttling,
+        # secure redirects and host checks). See .env.example.
         app.wsgi_app = ProxyFix(
             app.wsgi_app, x_for=1, x_proto=1, x_host=1
         )
@@ -92,6 +118,8 @@ def create_app(config_object: type[Config] | object = Config) -> Flask:
 
     @login_manager.user_loader
     def load_user(session_token: str):
+        # Identity is the random session_token, not the integer PK, so deleted
+        # IDs cannot be resurrected. Reject oversized values before querying.
         if not session_token or len(session_token) > 64:
             return None
         return User.query.filter_by(session_token=session_token).first()
@@ -109,6 +137,10 @@ def create_app(config_object: type[Config] | object = Config) -> Flask:
     _register_errors(app)
 
     with app.app_context():
+        # Tests get a fresh schema automatically. Production assumes the
+        # baseline was created by `flask migrate`; fail fast if it is missing
+        # rather than serving 500s. Skip verification while the migrate CLI
+        # itself is starting (tables do not exist yet).
         running_migration = "migrate" in sys.argv[1:]
         if app.config["TESTING"]:
             db.create_all()
@@ -121,7 +153,12 @@ def create_app(config_object: type[Config] | object = Config) -> Flask:
 
 
 def _verify_schema() -> None:
-    """Fail fast when a web worker starts without the baseline schema."""
+    """Fail fast when a web worker starts without the baseline schema.
+
+    Checks every metadata table exists and every declared column is present.
+    Extra columns/tables are tolerated (allows additive manual repair), while
+    missing tables/columns or renamed columns stop startup with a clear error.
+    """
     from sqlalchemy import inspect
 
     inspector = inspect(db.engine)
@@ -145,6 +182,12 @@ def _verify_schema() -> None:
 
 
 def _ensure_sqlite_directory(app: Flask) -> None:
+    """Create the parent directory for a file-backed SQLite database.
+
+    In-memory and empty URIs need no directory; other database backends are
+    ignored. Resolving the path expands ``~`` and makes relative paths explicit
+    before ``mkdir`` so first run works without a pre-created ``data/`` folder.
+    """
     uri = app.config["SQLALCHEMY_DATABASE_URI"]
     if not uri.startswith("sqlite:///"):
         return
@@ -155,7 +198,13 @@ def _ensure_sqlite_directory(app: Flask) -> None:
 
 
 def ensure_seed_admin(app: Flask) -> None:
-    """Create the first admin account when the database is empty."""
+    """Create the first admin account when the database is empty.
+
+    Only runs when there are zero users, so it never overwrites a configured
+    account later. Outside tests, ADMIN_PASSWORD must be strong and not a
+    placeholder, preventing accidental deployment with default credentials.
+    The seeded admin is forced to change the password on first login.
+    """
     from .models import User
 
     if User.query.count() > 0:
@@ -182,7 +231,8 @@ def ensure_seed_admin(app: Flask) -> None:
     try:
         db.session.commit()
     except IntegrityError:
-        # Another worker won the first-run race; the account already exists.
+        # Multiple Gunicorn workers can boot simultaneously; the loser rolls
+        # back and keeps using the admin the winner inserted.
         db.session.rollback()
         return
     app.logger.warning(
@@ -194,6 +244,10 @@ def ensure_seed_admin(app: Flask) -> None:
 def _register_auth_guard(app: Flask) -> None:
     """Require temporary credentials to be rotated before using the app.
 
+    Admin-created/reset accounts have ``must_change_password`` set. Until they
+    change it, only the password page, logout, static/PWA/health endpoints and
+    error/unknown routes are reachable; normal pages redirect to the password
+    form and API calls receive JSON 403 so JS does not try to parse a redirect.
     Flask/Werkzeug itself enforces the optional ``TRUSTED_HOSTS`` config before
     routing, so no duplicate host check is needed here.
     """
@@ -212,6 +266,8 @@ def _register_auth_guard(app: Flask) -> None:
             "main.favicon",
             "main.robots",
         }
+        # ``endpoint is None`` lets unmatched URLs finish to the normal 404
+        # error handler instead of bouncing through the password page.
         if request.endpoint in allowed or request.endpoint is None:
             return None
         if request.path.startswith("/api/"):
@@ -220,8 +276,12 @@ def _register_auth_guard(app: Flask) -> None:
 
 
 def _register_context(app: Flask) -> None:
+    """Register shared template globals/filters used across all pages."""
+
     @app.context_processor
     def inject_globals():
+        # Expose the resolved theme and immutable game/program metadata to every
+        # template so base navigation/cards do not need route-specific context.
         from .models import utcnow
 
         if current_user.is_authenticated:
@@ -246,6 +306,7 @@ def _register_context(app: Flask) -> None:
 
     @app.template_filter("num")
     def format_number(value):
+        """Format whole numbers with thousands separators (fallback original)."""
         try:
             return f"{int(value):,}"
         except (TypeError, ValueError):
@@ -253,19 +314,26 @@ def _register_context(app: Flask) -> None:
 
     @app.template_filter("datefmt")
     def format_date(value):
+        """Render dates as ``dd Mon yyyy`` (e.g. 05 Jan 2026)."""
         if isinstance(value, (date, datetime)):
             return value.strftime("%d %b %Y")
         return value
 
     @app.template_filter("datefmt_mdy")
     def format_date_mdy(value):
+        """Render dates as ``Mon d yyyy`` (US-friendly history exports/tables)."""
         if isinstance(value, (date, datetime)):
             return f"{value:%b} {value.day} {value:%Y}"
         return value
 
     @app.template_filter("secondary")
     def format_secondary(value, game):
-        """Render a secondary stat with its unit, e.g. '6 doubles'."""
+        """Render a secondary stat with its unit, e.g. '6 doubles'.
+
+        Uses the game's ``secondary_label`` (lowercased), naively singularising
+        a trailing ``s`` for a count of one. Invalid/blank values pass through
+        unchanged so legacy rows do not break rendering.
+        """
         try:
             count = int(value or 0)
         except (TypeError, ValueError):
@@ -277,9 +345,16 @@ def _register_context(app: Flask) -> None:
 
 
 def _register_cli(app: Flask) -> None:
+    """Register operational CLI commands (``flask migrate/create-admin/...``)."""
+
     @app.cli.command("migrate")
     def migrate():
-        """Create the current baseline schema on a fresh database."""
+        """Create the current baseline schema on a fresh database.
+
+        There is no versioned migration framework: the app targets a fresh
+        baseline and verifies columns at startup. This command also runs via the
+        migration startup exemption in ``create_app``.
+        """
         db.create_all()
         click.echo("Database migration complete.")
 
@@ -288,7 +363,12 @@ def _register_cli(app: Flask) -> None:
     @click.argument("password")
     @click.option("--username", default=None)
     def create_admin(email: str, password: str, username: str | None):
-        """Create an admin user (or reset an existing user's password)."""
+        """Create an admin user (or reset an existing user's password).
+
+        Existing accounts are promoted to admin and given the new password with
+        ``must_change_password=False`` (CLI operator is trusted); new accounts
+        default their username to the email local part truncated to 80 chars.
+        """
         from .models import User
 
         email = email.strip().lower()
@@ -310,14 +390,22 @@ def _register_cli(app: Flask) -> None:
 
     @app.cli.command("seed-admin")
     def seed_admin_command():
-        """Ensure an admin exists based on ADMIN_* environment variables."""
+        """Ensure an admin exists based on ADMIN_* environment variables.
+
+        Useful in container/setup scripts; same no-op-if-users-exist and
+        production password checks as startup seeding.
+        """
         ensure_seed_admin(app)
         click.echo("Admin check complete.")
 
 
 def _register_errors(app: Flask) -> None:
+    """Map common errors to friendly pages and add security response headers."""
+
     @app.errorhandler(CSRFError)
     def csrf_error(error):
+        # Expired/missing CSRF tokens render the normal error template with a
+        # plain explanation instead of Werkzeug's technical 400 page.
         return (
             render_template(
                 "error.html",
@@ -344,6 +432,15 @@ def _register_errors(app: Flask) -> None:
 
     @app.after_request
     def security_headers(response):
+        """Apply defence-in-depth headers to every response.
+
+        ``setdefault`` preserves headers explicitly set by routes (for example
+        no-cache on the service worker). CSP allows same-origin scripts only
+        (no inline JS) plus inline styles because templates/gradients use style
+        attributes; image data URIs support icons/charts. HSTS is only sent
+        when cookies are Secure (HTTPS deployments). Sensitive/authenticated
+        pages are marked no-store so proxies/browsers do not retain them.
+        """
         response.headers.setdefault("X-Content-Type-Options", "nosniff")
         response.headers.setdefault("X-Frame-Options", "SAMEORIGIN")
         response.headers.setdefault("Referrer-Policy", "same-origin")
@@ -358,6 +455,8 @@ def _register_errors(app: Flask) -> None:
             response.headers.setdefault(
                 "Strict-Transport-Security", "max-age=31536000"
             )
+        # Private pages should not be cached; include auth/account/admin paths
+        # for anonymous responses too (login/invite pages contain tokens/forms).
         sensitive = (
             current_user.is_authenticated
             or request.path.startswith(("/login", "/invite/", "/account", "/admin"))

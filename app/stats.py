@@ -3,6 +3,13 @@
 The snapshot is built from lightweight attempt facts -- only the columns the
 views display, never the stored dart lists -- so page cost stays flat as
 history grows. Progress opts into per-attempt chart series explicitly.
+
+Specialised statistics (checkout rates, target hit rates, visit patterns) are
+derived helpers that read only the JSON columns they need via SQL projection:
+add new specialised games here rather than loading full ``PlaySession`` rows or
+parsing every attempt in a template. Trend/comparison data is computed in
+Python from the already-loaded ``AttemptFact`` list so each request runs one
+main query plus a small number of targeted aggregate queries.
 """
 
 from __future__ import annotations
@@ -24,14 +31,26 @@ CHECKOUT_GAME_SLUGS = frozenset({"double-trouble"})
 
 @dataclass(frozen=True)
 class CycleRef:
-    """The only cycle detail an attempt row renders: its number."""
+    """The only cycle detail an attempt row renders: its number.
+
+    Keeping this tiny object (rather than a full ``ChallengeCycle`` ORM row)
+    lets History/session-row templates show "Cycle 2" without lazy-loading
+    relationships per row.
+    """
 
     number: int
 
 
 @dataclass(frozen=True)
 class AttemptFact:
-    """One attempt without its dart-by-dart JSON."""
+    """One attempt without its dart-by-dart JSON.
+
+    This is the unit of work for all general stats/snapshots: plain immutable
+    fields copied from the projected SQL row. ``played_at`` is the local
+    calendar date stored on the attempt; ``cycle`` is only populated for
+    challenge attempts linked to a cycle. ``week_index`` is ``None`` for bonus
+    attempts and archived/legacy challenge rows may still carry it.
+    """
 
     id: int
     game_slug: str
@@ -57,7 +76,12 @@ def load_sessions(
 ) -> list[AttemptFact]:
     """Every attempt that counts towards stats, as light facts.
 
-    Optional filters let individual pages load only what they show.
+    Optional filters let individual pages load only what they show. The query
+    projects explicit columns (never ``PlaySession.*`` / ``visits``) and left
+    joins cycles just for the display number, so the cost is proportional to
+    the number of attempts represented by tiny tuples rather than JSON blobs.
+    Rows are ordered chronologically by ``(played_at, id)``; callers that need
+    newest-first re-sort. ``darts_thrown`` is coalesced for legacy NULL rows.
     """
     query = (
         db.session.query(
@@ -110,21 +134,36 @@ def load_sessions(
 def filter_by_dart_set(
     sessions: list[AttemptFact], dart_set_name: str
 ) -> list[AttemptFact]:
-    """Attempts recorded with a particular set name ('' means no set)."""
+    """Attempts recorded with a particular set name ('' means no set).
+
+    Filtering happens in Python on the already-loaded facts because the set
+    is stored as a snapshot name, not a live relationship; passing ``""``
+    selects attempts made without tracking a dart set.
+    """
     return [s for s in sessions if s.dart_set_name == dart_set_name]
 
 
 def dart_set_options(
     sessions: list[AttemptFact], sets: list
 ) -> list[str]:
-    """Every set name worth offering in a filter, newest feature first."""
+    """Every set name worth offering in a filter, alphabetically.
+
+    Combines names found in historical attempts (including deleted sets, whose
+    name snapshot remains) with the player's current sets, deduplicated and
+    sorted case-insensitively.
+    """
     names = {s.dart_set_name for s in sessions if s.dart_set_name}
     names.update(item.name for item in sets)
     return sorted(names, key=str.lower)
 
 
 def dart_set_breakdown(sessions: list[AttemptFact]) -> list[dict]:
-    """Attempts, darts and last use grouped by the recorded set name."""
+    """Attempts, darts and last use grouped by the recorded set name.
+
+    The unnamed group (``name == ""``) is sorted after named sets via the
+    ``row["name"] == ""`` key so "no set" does not jump to the top with an
+    empty string. ``last_played`` is the latest attempt date in each group.
+    """
     groups: dict[str, dict] = {}
     for session in sessions:
         name = session.dart_set_name
@@ -148,12 +187,26 @@ def dart_set_breakdown(sessions: list[AttemptFact]) -> list[dict]:
 
 
 def _best(sessions: list[AttemptFact], game: Game) -> AttemptFact | None:
+    """Highest-scoring attempt; ties break on secondary then earliest row.
+
+    ``-id`` inside ``max`` means smaller IDs win exact points/secondary ties,
+    matching the API's previous-best ordering so displayed PBs and PB flags
+    agree. The ``game`` parameter is accepted for future game-specific
+    tie-breakers and callsite symmetry.
+    """
     if not sessions:
         return None
     return max(sessions, key=lambda s: (s.points, s.secondary, -s.id))
 
 
 def _checkout_stats(game: Game, sessions: list[AttemptFact]) -> dict | None:
+    """Summary checkout rate for games whose attempts record out hits.
+
+    Only Double Trouble qualifies: its ``secondary`` is the number of doubles
+    hit across visited targets, and each attempt contributes three darts per
+    target to ``darts_thrown``. ``average`` is outs per attempt and ``pct`` is
+    hits / opportunities rounded to a whole percent.
+    """
     if game.slug not in CHECKOUT_GAME_SLUGS:
         return None
     attempts = len(sessions)
@@ -173,6 +226,14 @@ def double_trouble_target_stats(user_id: int, game: Game) -> dict | None:
 
     The score pad stores one choice (0-3 hits) per target in ``visits``, so the
     target breakdown can be derived without a schema change.
+
+    Only well-formed attempts (20 integer choices matching the 20 targets) are
+    counted; booleans are excluded because ``bool`` subclasses ``int``. Each
+    target has the same opportunity count (3 darts per attempt), so hit
+    percentages share ``opportunities``. ``best`` groups up to three targets
+    tied for the most hits (omitted if all zero); ``opportunity`` groups up to
+    three targets tied for the fewest hits, used for the coaching callout in
+    the week view. Returns ``None`` when no valid attempt exists.
     """
     if game.slug != "double-trouble":
         return None
@@ -184,6 +245,7 @@ def double_trouble_target_stats(user_id: int, game: Game) -> dict | None:
     )
     attempts = 0
     hits = [0] * len(targets)
+    # SQL projects only the visits column; each row is a 1-tuple here.
     for (visits,) in sessions:
         visits = visits or []
         if len(visits) != len(targets):
@@ -209,6 +271,8 @@ def double_trouble_target_stats(user_id: int, game: Game) -> dict | None:
     ]
 
     def group(indices: list[int]) -> dict:
+        # Targets in a tie group share hits/pct, so the first row represents
+        # the group's totals while ``targets`` lists every member name.
         return {
             "targets": [rows[index]["target"] for index in indices],
             "hits": rows[indices[0]]["hits"],
@@ -230,13 +294,20 @@ def bobs27_checkout_stats(user_id: int, game: Game) -> dict:
 
     Hits are D1-D20 hits (bull rounds are excluded); opportunities are three
     darts for each double round actually played, so early Classic busts count
-    only the rounds reached.
+    only the rounds reached. ``visits`` has at most 21 entries: indices 0-19
+    are D1-D20 choices (0-3 hits) and index 20 is the bull round, which is
+    ignored for checkout percentage. Malformed/short rows contribute only the
+    double rounds present; variant buckets fall back to the default variant
+    for legacy/blank values. Percentages in ``variant_pcts`` and overall
+    ``pct`` are rounded whole numbers.
     """
     sessions = (
         db.session.query(PlaySession.variant, PlaySession.visits)
         .filter_by(user_id=user_id, game_slug=game.slug)
         .all()
     )
+    # Track every declared variant plus a combined row so the UI can show both
+    # per-mode and overall checkout rates.
     variants = {
         variant.key: {"hits": 0, "opportunities": 0}
         for variant in game.variants
@@ -274,7 +345,15 @@ def bobs27_checkout_stats(user_id: int, game: Game) -> dict:
 
 
 def special_visit_stats(user_id: int, game: Game) -> dict | None:
-    """Derived visit stats for games 10-12 (171s, 180s, Bully miss rate)."""
+    """Derived visit stats for games 10-12 (171s, 180s, Bully miss rate).
+
+    Switch Hitter and Trebles For Show share the bonus-dart bonus pattern:
+    their ``bonus_dart_value`` (treble value 5) appears three times in a visit
+    for a 171/180. Bully Bully instead reports the percentage of all darts
+    that scored zero (miss rate) across list/tuple visit rows. Any malformed
+    or legacy visit shapes are skipped rather than failing the page. Returns a
+    small ``{label, value, suffix}`` dict consumed by the week template.
+    """
     if game.slug not in {"switch-hitter", "trebles-for-show", "bully-bully"}:
         return None
     sessions = (
@@ -296,6 +375,8 @@ def special_visit_stats(user_id: int, game: Game) -> dict | None:
 
     target = game.bonus_dart_value
     count = 0
+    # A bonus visit is exactly three darts all equal to the game's bonus value;
+    # len == 3 guards against legacy/malformed visit arrays of another size.
     for (visits,) in sessions:
         for visit in visits or []:
             if (
@@ -314,6 +395,13 @@ def _game_summary(
     *,
     include_series: bool,
 ) -> dict:
+    """Aggregate one game's attempt facts for progress/game cards.
+
+    ``series`` is only populated when the caller requests chart data (Progress
+    page); each tuple is ``(played_at, points, id)`` in chronological order so
+    ``line_chart`` can plot it. Averages are rounded to one decimal. ``_best``
+    uses the shared tie-break (points, secondary, earliest id).
+    """
     ordered = sorted(sessions, key=lambda s: (s.played_at, s.id))
     best = _best(sessions, game)
     return {
@@ -346,7 +434,16 @@ def game_stats(
     *,
     include_series: bool = True,
 ) -> dict:
-    """Stats for one game, optionally restricted to a variant."""
+    """Stats for one game, optionally restricted to a variant.
+
+    Always returns the game's shape: overall summary, optional checkout
+    summary for supported games, and a ``variant_stats`` entry per declared
+    variant (computed from the filtered ``gs`` list, so callers asking for a
+    variant see empty stats for the other variants). The input facts are not
+    mutated; filtering selects references from the provided list.
+    """
+    # Single pass selection of the game's attempts (and optionally one variant);
+    # callers often pass all-time facts shared across every game card.
     gs = [
         s
         for s in sessions
@@ -376,6 +473,15 @@ def week_summary(
     *,
     matching_sessions: list[AttemptFact] | None = None,
 ) -> dict:
+    """Summarise one program week for the grid/week page.
+
+    ``matching_sessions`` lets bulk callers pass an already-grouped bucket for
+    this week; otherwise the supplied facts are filtered by ``week_index``.
+    Sessions are ranked like ``_best`` (points, secondary, earliest id) so
+    ``sessions[0]``/``best`` are the week's PB. Unplayed weeks still return the
+    full shape with zeroed best fields and ``played=False``. Week boundaries
+    come from the cycle's calendar, which may have been paused/resumed.
+    """
     game = game_for_cycle_week(cycle, week)
     candidates = (
         [s for s in sessions if s.week_index == week]
@@ -405,11 +511,16 @@ def week_summary(
 
 
 def _program_score(weeks: list[dict]) -> int:
+    """Cycle program score: sum of the best attempt in each of the 24 weeks."""
     return sum(w["best_points"] for w in weeks)
 
 
 def _cycle_games(cycle: ChallengeCycle) -> list[Game]:
-    """Unique games used by a cycle, in program order."""
+    """Unique games used by a cycle, in first-occurrence program order.
+
+    A 24-week cycle repeats the 12-game sequence twice, so the "best per game"
+    comparison total must count each distinct game once, not once per week.
+    """
     seen: set[str] = set()
     games: list[Game] = []
     for week in range(1, 25):
@@ -427,6 +538,18 @@ def _cycle_summary(
     *,
     cycle_sessions: list[AttemptFact] | None = None,
 ) -> dict:
+    """Summary dict for one cycle's challenge attempts.
+
+    ``cycle_sessions`` is the optional pre-bucketed shortcut used by
+    ``build_snapshot``; without it the passed facts are filtered by challenge
+    mode and cycle ID. Weeks 1-24 are always emitted even when unplayed.
+    ``program_score`` sums weekly bests, while ``game_best_total`` sums the
+    best attempt for each distinct game in the cycle (for the head-to-head
+    comparison tiles). ``program_max`` is derived from the cycle's snapshotted
+    sequence, not the current global program, so old cycles keep their scale.
+    Status uses the archived end date, or the scheduled Sunday for an active
+    cycle.
+    """
     challenge = (
         [s for s in sessions if s.mode == "challenge" and s.cycle_id == cycle.id]
         if cycle_sessions is None
@@ -435,6 +558,8 @@ def _cycle_summary(
     by_week: dict[int, list[AttemptFact]] = defaultdict(list)
     by_game: dict[str, list[AttemptFact]] = defaultdict(list)
     for session in challenge:
+        # Challenge rows normally always carry week_index; legacy/bad rows with
+        # None simply do not match any week bucket and are ignored by grid stats.
         by_week[session.week_index].append(session)
         by_game[session.game_slug].append(session)
     weeks = [
@@ -450,6 +575,8 @@ def _cycle_summary(
         gs = by_game.get(game.slug, [])
         best = _best(gs, game)
         best_total += best.points if best else 0
+    # Active cycles have no end_date yet; use their scheduled Sunday for display
+    # and status comparisons so the UI can label them current/complete.
     end = cycle.end_date or cycle.scheduled_end
     return {
         "cycle": cycle,
@@ -474,6 +601,14 @@ def _cycle_comparison(
     *,
     indexed_sessions: dict[tuple[int, str], list[AttemptFact]] | None = None,
 ) -> list[dict]:
+    """Build the cycle-comparison matrix (rows=challenge games, cols=cycles).
+
+    Only challenge attempts participate. ``indexed_sessions`` can be supplied
+    by ``build_snapshot`` to reuse its one-pass bucket; otherwise this function
+    builds the ``(cycle_id, game_slug) -> facts`` index itself. Each cell shows
+    the cycle's PB for that game, and the row's ``best`` is the PB across all
+    displayed cycles using the shared tie-break.
+    """
     rows = []
     challenge = [s for s in sessions if s.mode == "challenge"]
     if indexed_sessions is None:
@@ -496,6 +631,12 @@ def _cycle_comparison(
 
 
 def _streak(sessions: list[AttemptFact], today: date) -> int:
+    """Count consecutive local calendar days with at least one attempt.
+
+    Any mode (challenge or bonus) extends the streak. If the player has not
+    played today yet, count backwards from yesterday so the streak does not
+    look broken before the day is over. Missing today and yesterday yields 0.
+    """
     played_days = {s.played_at for s in sessions}
     streak = 0
     cursor = today if today in played_days else today - timedelta(days=1)
@@ -516,8 +657,12 @@ def build_snapshot(
 ) -> dict:
     """One pass over light attempt facts producing everything the views need.
 
-    ``sessions`` lets a view pre-filter the attempts (for example by dart set).
-    ``include_series`` is only switched on by Progress, which draws charts.
+    ``sessions`` lets a view pre-filter the attempts (for example by dart set);
+    omitting it queries all of the user's attempts. ``include_series`` is only
+    switched on by Progress, which draws charts; ``include_comparison`` can be
+    disabled for the home page because the matrix is only rendered on Progress.
+    The snapshot indexes its facts once (game, cycle, cycle+game) so summary,
+    all-time game cards and comparison rows do not rescan the attempt list.
     """
     today = today or user_today(user)
     if sessions is None:
@@ -525,6 +670,8 @@ def build_snapshot(
     cycles = sorted(user.cycles, key=lambda c: (c.start_date, c.number))
     active_cycle = cycle or user.cycle_on(today) or (cycles[-1] if cycles else None)
 
+    # Build the three indexes the rest of this function and the comparison
+    # matrix reuse. Bonus attempts only participate in game_sessions.
     cycle_sessions: dict[int, list[AttemptFact]] = defaultdict(list)
     comparison_sessions: dict[tuple[int, str], list[AttemptFact]] = defaultdict(list)
     game_sessions: dict[str, list[AttemptFact]] = defaultdict(list)
@@ -537,11 +684,15 @@ def build_snapshot(
         _cycle_summary(c, sessions, today, cycle_sessions=cycle_sessions.get(c.id, []))
         for c in cycles
     ]
+    # Find the summary for the selected/active cycle; fall back to the latest
+    # cycle if the requested cycle was deleted or the user has no cycles yet.
     summary = next(
         (s for s in cycle_summaries if active_cycle and s["cycle"].id == active_cycle.id),
         cycle_summaries[-1] if cycle_summaries else None,
     )
 
+    # All-time game cards use facts across every cycle/mode; split into
+    # challenge and bonus lists for the dashboard/progress templates.
     all_time_games = [
         game_stats(
             game,
@@ -554,12 +705,16 @@ def build_snapshot(
     bonus_games = [entry for entry in all_time_games if entry["game"].is_bonus]
     game_best_total = sum(entry["best_points"] for entry in challenge_games)
 
+    # Active-cycle view helpers: the current week's summary (for the hero
+    # card), the next week's summary (if it exists), and today's gate unlock.
+    # ``_cycle_summary`` already provides all 24 week dicts in order.
     active_week = current_week(active_cycle, today) if active_cycle else 1
     unlocked = (
         weekly_unlocked(user, active_cycle, today) if active_cycle else False
     )
     active_summary = summary["weeks"][active_week - 1] if summary else None
     next_up = summary["weeks"][active_week] if summary and active_week < 24 else None
+    # Latest eight attempts (any mode) for the dashboard's recent-activity list.
     recent = sorted(sessions, key=lambda s: (s.played_at, s.id), reverse=True)[:8]
 
     return {
@@ -601,6 +756,12 @@ def build_snapshot(
 
 
 def cycle_choices(snapshot: dict) -> list[dict]:
+    """Cycle summaries worth showing in a cycle selector.
+
+    Archived cycles appear only when they have attempts; the currently selected
+    cycle is always included so an empty fresh cycle is selectable/visible.
+    Order matches ``snapshot["cycles"]`` (chronological by start date/number).
+    """
     return [
         s
         for s in snapshot["cycle_summaries"]
