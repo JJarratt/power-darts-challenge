@@ -7,7 +7,7 @@ just want to score.
 [![tests](https://github.com/JJarratt/power-darts-challenge/actions/workflows/tests.yml/badge.svg)](https://github.com/JJarratt/power-darts-challenge/actions/workflows/tests.yml)
 [![licence: AGPL-3.0](https://img.shields.io/badge/licence-AGPL--3.0-2ea44f.svg)](LICENSE)
 
-![The challenge home screen in Purple Dracula](docs/images/home-dracula.png)
+![The challenge home screen in Green Machine](docs/images/home-mvgreen.png)
 
 ## What it is
 
@@ -70,7 +70,7 @@ after a gap automatically skips that gap so later attempts keep their dates.
 
 ## Bonus games
 
-![The Bonus Games page in Green Machine](docs/images/bonus-mvgreen.png)
+![The Bonus Games page in Purple Dracula](docs/images/bonus-dracula.png)
 
 The **Bonus Games** tab is free practice. Challenge routines only count through
 their week, so the daily gate can't be bypassed; bonus attempts build their own
@@ -90,11 +90,25 @@ bull scores 25 and the inner 50, and any scoring dart keeps you going; the first
 round where all three miss ends the attempt. There's no upper limit, so the only
 way to finish is to bust.
 
-![Cricket Count Up in Green Machine](docs/images/cricket-mvgreen.png)
+![Cricket Count Up in Purple Dracula](docs/images/cricket-dracula.png)
 
 Scores are always recomputed on the server from the raw darts, so the live pad
 is only a preview. The scoring engine is pure Python, with no Flask or database
 imports, and every game is covered by contract and golden-score tests.
+
+## Outchart
+
+![The Outchart page in Purple Dracula](docs/images/outchart-dracula.png)
+
+Every checkout from 170 down to 2, with your preferred route per score. Tap a
+score with alternatives to cycle its route; a dot marks a custom choice. Bogey
+numbers are omitted instead of shown as dead rows, and preferences are saved per
+account.
+
+<img src="docs/images/outchart-mobile-mvgreen.png" alt="The Outchart on mobile in Green Machine" width="320">
+
+The mobile layout keeps the band pills full-bleed and sticky while the route
+rows stay easy to tap.
 
 ## Progress
 
