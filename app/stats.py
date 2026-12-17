@@ -177,13 +177,15 @@ def double_trouble_target_stats(user_id: int, game: Game) -> dict | None:
     if game.slug != "double-trouble":
         return None
     targets = tuple(game.visit_targets)
-    sessions = PlaySession.query.filter_by(
-        user_id=user_id, game_slug=game.slug
-    ).all()
+    sessions = (
+        db.session.query(PlaySession.visits)
+        .filter_by(user_id=user_id, game_slug=game.slug)
+        .all()
+    )
     attempts = 0
     hits = [0] * len(targets)
-    for session in sessions:
-        visits = session.visits or []
+    for (visits,) in sessions:
+        visits = visits or []
         if len(visits) != len(targets):
             continue
         attempts += 1
@@ -230,16 +232,18 @@ def bobs27_checkout_stats(user_id: int, game: Game) -> dict:
     darts for each double round actually played, so early Classic busts count
     only the rounds reached.
     """
-    sessions = PlaySession.query.filter_by(
-        user_id=user_id, game_slug=game.slug
-    ).all()
+    sessions = (
+        db.session.query(PlaySession.variant, PlaySession.visits)
+        .filter_by(user_id=user_id, game_slug=game.slug)
+        .all()
+    )
     variants = {
         variant.key: {"hits": 0, "opportunities": 0}
         for variant in game.variants
     }
     combined = {"hits": 0, "opportunities": 0}
-    for session in sessions:
-        visits = session.visits or []
+    for variant, visits in sessions:
+        visits = visits or []
         double_rounds = min(len(visits), 20)
         hits = sum(
             value
@@ -249,7 +253,7 @@ def bobs27_checkout_stats(user_id: int, game: Game) -> dict:
         opportunities = double_rounds * game.darts_per_visit
         combined["hits"] += hits
         combined["opportunities"] += opportunities
-        bucket = variants.get(session.variant or game.default_variant)
+        bucket = variants.get(variant or game.default_variant)
         if bucket is not None:
             bucket["hits"] += hits
             bucket["opportunities"] += opportunities
@@ -273,14 +277,16 @@ def special_visit_stats(user_id: int, game: Game) -> dict | None:
     """Derived visit stats for games 10-12 (171s, 180s, Bully miss rate)."""
     if game.slug not in {"switch-hitter", "trebles-for-show", "bully-bully"}:
         return None
-    sessions = PlaySession.query.filter_by(
-        user_id=user_id, game_slug=game.slug
-    ).all()
+    sessions = (
+        db.session.query(PlaySession.visits)
+        .filter_by(user_id=user_id, game_slug=game.slug)
+        .all()
+    )
     if game.slug == "bully-bully":
         misses = 0
         total = 0
-        for session in sessions:
-            for visit in session.visits or []:
+        for (visits,) in sessions:
+            for visit in visits or []:
                 if not isinstance(visit, (list, tuple)):
                     continue
                 total += len(visit)
@@ -290,8 +296,8 @@ def special_visit_stats(user_id: int, game: Game) -> dict | None:
 
     target = game.bonus_dart_value
     count = 0
-    for session in sessions:
-        for visit in session.visits or []:
+    for (visits,) in sessions:
+        for visit in visits or []:
             if (
                 isinstance(visit, (list, tuple))
                 and len(visit) == 3
