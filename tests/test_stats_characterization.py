@@ -199,6 +199,7 @@ def test_snapshot_numbers_are_pinned(app):
     with app.app_context():
         user = db.session.merge(user)
         snapshot = build_snapshot(user, today=today)
+        sessions = load_sessions(user.id)
 
         games = {entry["game"].slug: entry for entry in snapshot["games"]}
         double = games["double-trouble"]
@@ -257,13 +258,13 @@ def test_snapshot_numbers_are_pinned(app):
         assert double_cells == {1: 400, 2: 300}
         assert comparison["double-trouble"]["best"].points == 400
 
-        assert dart_set_options(snapshot["sessions"], []) == [
+        assert dart_set_options(sessions, []) == [
             "Bunting 18g",
             "Target 22g",
         ]
         breakdown = {
             row["name"]: (row["attempts"], row["darts"])
-            for row in dart_set_breakdown(snapshot["sessions"])
+            for row in dart_set_breakdown(sessions)
         }
         assert breakdown[""] == (3, 144)
         assert breakdown["Bunting 18g"] == (2, 123)

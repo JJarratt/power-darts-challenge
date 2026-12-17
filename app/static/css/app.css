@@ -2148,7 +2148,6 @@ details.disclosure[open] summary {
   stroke-linecap: round;
 }
 .chart-area {
-  fill: url(#area-gradient);
   opacity: 0.18;
 }
 .chart-dot {

@@ -20,14 +20,11 @@ from flask import (
 from flask_login import current_user, login_required
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
-from sqlalchemy.orm.attributes import flag_modified
 
 from .charts import line_chart
 from .cycles import (
     challenge_week_states,
     ensure_cycle,
-    gap_info,
-    gate_status,
     game_for_cycle_week,
     resume_missed,
     skip_missed,
@@ -38,6 +35,8 @@ from .models import ChallengeCycle, PlaySession, user_today
 from .outchart import chart as outchart_data
 from .outchart import next_index, resolve_route, token_kind, token_label
 from .stats import (
+    AttemptFact,
+    CycleRef,
     bobs27_checkout_stats,
     build_snapshot,
     cycle_choices,
@@ -134,8 +133,25 @@ def home():
     snapshot = build_snapshot(current_user, cycle, include_comparison=False)
     active = snapshot["active"]
     game_stats_entry = _game_entry(snapshot, active["game"])
-    gate = gate_status(current_user, cycle, snapshot["today"])
-    gap = gap_info(cycle, snapshot["today"])
+    week_states = challenge_week_states(current_user, cycle, snapshot["today"])
+    current_state = week_states[active["week"]]
+    gate = {
+        "week": active["week"],
+        "game": active["game"],
+        "unlocked": current_state["unlocked"],
+        "week_start": active["start_date"],
+        "week_end": active["end_date"],
+    }
+    missed = [week for week, state in week_states.items() if state["missed"]]
+    gap = None
+    if missed:
+        gap = {
+            "weeks": missed,
+            "first": missed[0],
+            "last": missed[-1],
+            "start_date": cycle.week_start(missed[0]),
+            "end_date": cycle.week_end(missed[-1]),
+        }
     return render_template(
         "home.html",
         snapshot=snapshot,
@@ -144,7 +160,7 @@ def home():
         gate=gate,
         gap=gap,
         next_up=snapshot["next_up"],
-        week_states=challenge_week_states(current_user, cycle, snapshot["today"]),
+        week_states=week_states,
     )
 
 
@@ -390,7 +406,6 @@ def cycle_outchart(score: int):
     else:
         preferences[str(score)] = new_index
     current_user.outchart_routes = preferences
-    flag_modified(current_user, "outchart_routes")
     db.session.commit()
 
     route = resolve_route(entry, new_index)
@@ -465,7 +480,24 @@ def history():
     dart_tracking = bool(current_user.dart_sets_enabled)
     dart_set = (request.args.get("dart_set") or "").strip() if dart_tracking else ""
 
-    query = PlaySession.query.filter_by(user_id=current_user.id)
+    query = (
+        db.session.query(
+            PlaySession.id,
+            PlaySession.game_slug,
+            PlaySession.mode,
+            PlaySession.variant,
+            PlaySession.cycle_id,
+            ChallengeCycle.number,
+            PlaySession.week_index,
+            PlaySession.played_at,
+            PlaySession.points,
+            PlaySession.secondary,
+            PlaySession.dart_set_name,
+            PlaySession.darts_thrown,
+        )
+        .outerjoin(ChallengeCycle, PlaySession.cycle_id == ChallengeCycle.id)
+        .filter(PlaySession.user_id == current_user.id)
+    )
     selected_cycle = None
     if cycle_id:
         selected_cycle = db.session.get(ChallengeCycle, cycle_id)
@@ -494,12 +526,29 @@ def history():
     page = min(request.args.get("page", type=int) or 1, total_pages)
     if page < 1:
         page = 1
-    sessions = (
+    rows = (
         query.order_by(PlaySession.played_at.desc(), PlaySession.id.desc())
         .offset((page - 1) * per_page)
         .limit(per_page)
         .all()
     )
+    sessions = [
+        AttemptFact(
+            id=row[0],
+            game_slug=row[1],
+            mode=row[2],
+            variant=row[3] or "",
+            cycle_id=row[4],
+            week_index=row[6],
+            played_at=row[7],
+            points=row[8],
+            secondary=row[9],
+            dart_set_name=row[10] or "",
+            darts_thrown=row[11] or 0,
+            cycle=CycleRef(row[5]) if row[5] is not None else None,
+        )
+        for row in rows
+    ]
 
     def history_page_url(target_page: int) -> str:
         args = request.args.to_dict()
@@ -561,13 +610,19 @@ def history():
 @bp.post("/session/<int:session_id>/delete")
 @login_required
 def delete_session(session_id: int):
-    session = db.session.get(PlaySession, session_id) or abort(404)
-    if session.user_id != current_user.id:
+    row = (
+        db.session.query(
+            PlaySession.mode, PlaySession.week_index, PlaySession.cycle_id
+        )
+        .filter_by(id=session_id, user_id=current_user.id)
+        .first()
+    )
+    if row is None:
         abort(404)
-    mode = session.mode
-    week = session.week_index
-    cycle_id = session.cycle_id
-    db.session.delete(session)
+    mode, week, cycle_id = row
+    db.session.query(PlaySession).filter_by(
+        id=session_id, user_id=current_user.id
+    ).delete(synchronize_session=False)
     db.session.commit()
     flash("Attempt deleted.", "info")
     if mode == "challenge" and week:

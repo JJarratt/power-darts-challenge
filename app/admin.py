@@ -293,7 +293,9 @@ def invites():
         return redirect(url_for("admin.invites"))
 
     invite_list = Invite.query.order_by(Invite.created_at.desc()).all()
-    return render_template("admin/invites.html", form=form, invites=invite_list)
+    return render_template(
+        "admin/invites.html", form=form, invites=invite_list, now=utcnow()
+    )
 
 
 @bp.post("/invites/<int:invite_id>/delete")

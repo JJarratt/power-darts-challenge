@@ -90,5 +90,5 @@
   }
 
   tick();
-  window.setInterval(tick, 250);
+  window.setInterval(tick, 1000);
 })();

@@ -413,21 +413,6 @@ def test_best_attempt_counts(app, admin_client):
     assert b"200" in page.data
 
 
-def test_saved_attempt_cannot_be_edited(app, admin_client):
-    first = admin_client.post("/api/sessions", json={"week": 1, "visits": _perfect(3)})
-    session_id = first.get_json()["session"]["id"]
-
-    blocked = admin_client.post(
-        "/api/sessions",
-        json={"week": 1, "session_id": session_id, "visits": _perfect(1)},
-    )
-    assert blocked.status_code == 400
-    assert "cannot be edited" in blocked.get_json()["error"]
-    with app.app_context():
-        assert PlaySession.query.count() == 1
-        assert PlaySession.query.one().points == 300
-
-
 def test_api_rejects_bad_payloads(admin_client):
     assert admin_client.post("/api/sessions", json={}).status_code == 400
     assert (

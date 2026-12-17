@@ -26,6 +26,12 @@ just want to score.
 - **Yours to host.** Invite-only, Flask + SQLite, installable PWA, and three
   themes. No Node build step and no CDN assets.
 
+## Project documentation
+
+- [ARCHITECTURE.md](ARCHITECTURE.md) — structure, invariants and change hotspots.
+- [SECURITY.md](SECURITY.md) — threat model, safeguards and operational caveats.
+- [AGENTS.md](AGENTS.md) — working conventions for AI coding agents.
+
 ## The program
 
 ![The Double Trouble play screen in Blue Steeltip](docs/images/play-steeltip.png)
@@ -145,6 +151,9 @@ SESSION_COOKIE_SECURE=0
 ```
 
 Keep `SESSION_COOKIE_SECURE=0` for plain HTTP; set it to `1` behind HTTPS.
+Compose binds port 8000 to host loopback by default. Change
+`docker-compose.yml` to `"8000:8000"` only when you intentionally want LAN
+access and understand the HTTP exposure.
 `.env` and `data/` are gitignored, so they never leave your machine.
 
 The container runs as uid 10001, which is why `data` needs the `chown` above.
@@ -195,10 +204,12 @@ darts.example.com {
 }
 ```
 
-Caddy handles certificates automatically. With nginx, forward `Host`,
-`X-Forwarded-For` and `X-Forwarded-Proto`. Only then set
-`TRUST_PROXY_HEADERS=1`, bind port 8000 to localhost/private networking, and keep
-`SESSION_COOKIE_SECURE=1`.
+Caddy handles certificates automatically. With Caddy, nginx or Traefik, make
+sure the proxy overwrites `Host`, `X-Forwarded-For` and
+`X-Forwarded-Proto`, and that direct access to port 8000 is blocked or bound to
+localhost/private networking. Only then set `TRUST_PROXY_HEADERS=1` and keep
+`SESSION_COOKIE_SECURE=1`. Without proxy trust, generated invite links may use
+the backend’s plain-HTTP scheme instead of the public HTTPS URL.
 
 ## Data and backups
 
@@ -272,8 +283,9 @@ tests/             pytest suite
 ### Adding a game
 
 Games are data, not routes. Add a `Game(...)` definition in `app/games.py` and
-register it in `GAMES` or `BONUS_GAMES`; challenge games also need their slug in
-`PROGRAM_SEQUENCE` (cycles snapshot that list, so past weeks never move).
+register it in `GAMES` or `BONUS_GAMES`. Challenge games join the program
+automatically because `PROGRAM_SEQUENCE` is derived from `GAMES` (cycles
+snapshot that sequence, so past weeks never move).
 
 A definition declares its visits, darts, entry style (`count` or `darts`), choices or dart options, per-visit points, starting score, variants,
 maximum, secondary stat and an optional pad layout. The generic play pad, save
@@ -284,9 +296,13 @@ automatically.
 
 ```bash
 flask --app app migrate
-flask --app app create-admin you@example.com 'a-strong-password' --username you
+flask --app app create-admin you@example.com --username you
 flask --app app seed-admin
 ```
+
+`create-admin` prompts for the password without echoing it. Use the hidden
+`--password` option only in trusted automation; a positional password would be
+visible in shell history and process lists.
 
 ## Licence
 

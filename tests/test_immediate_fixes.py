@@ -22,6 +22,8 @@ from app.stats import build_snapshot
         "",
         "https://evil.example/phish",
         "//evil.example/phish",
+        "///evil.example/phish",
+        "////evil.example/phish",
         "/\\evil.example/phish",
         "\\/evil.example/phish",
         "/%5cevil.example/phish",

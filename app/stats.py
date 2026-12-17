@@ -13,7 +13,7 @@ from datetime import date, timedelta
 
 from sqlalchemy import func
 
-from .cycles import current_week, game_for_cycle_week, weekly_unlocked
+from .cycles import current_week, game_for_cycle_week
 from .extensions import db
 from .games import ALL_GAMES, GAMES, Game
 from .models import ChallengeCycle, PlaySession, User, user_today
@@ -147,7 +147,7 @@ def dart_set_breakdown(sessions: list[AttemptFact]) -> list[dict]:
     )
 
 
-def _best(sessions: list[AttemptFact], game: Game) -> AttemptFact | None:
+def _best(sessions: list[AttemptFact]) -> AttemptFact | None:
     if not sessions:
         return None
     return max(sessions, key=lambda s: (s.points, s.secondary, -s.id))
@@ -315,7 +315,7 @@ def _game_summary(
     include_series: bool,
 ) -> dict:
     ordered = sorted(sessions, key=lambda s: (s.played_at, s.id))
-    best = _best(sessions, game)
+    best = _best(sessions)
     return {
         "attempts": len(sessions),
         "darts_thrown": sum(s.darts_thrown for s in sessions),
@@ -448,7 +448,7 @@ def _cycle_summary(
     best_total = 0
     for game in _cycle_games(cycle):
         gs = by_game.get(game.slug, [])
-        best = _best(gs, game)
+        best = _best(gs)
         best_total += best.points if best else 0
     end = cycle.end_date or cycle.scheduled_end
     return {
@@ -485,13 +485,13 @@ def _cycle_comparison(
         cell_bests = []
         for cycle in cycles:
             cs = indexed_sessions.get((cycle.id, game.slug), [])
-            best = _best(cs, game)
+            best = _best(cs)
             cells.append({"cycle": cycle, "best": best})
             if best is not None:
                 cell_bests.append(best)
         # Apply the same points/secondary/id ordering as _best() across
         # cycles, instead of comparing points alone.
-        rows.append({"game": game, "cells": cells, "best": _best(cell_bests, game)})
+        rows.append({"game": game, "cells": cells, "best": _best(cell_bests)})
     return rows
 
 
@@ -555,17 +555,12 @@ def build_snapshot(
     game_best_total = sum(entry["best_points"] for entry in challenge_games)
 
     active_week = current_week(active_cycle, today) if active_cycle else 1
-    unlocked = (
-        weekly_unlocked(user, active_cycle, today) if active_cycle else False
-    )
     active_summary = summary["weeks"][active_week - 1] if summary else None
     next_up = summary["weeks"][active_week] if summary and active_week < 24 else None
     recent = sorted(sessions, key=lambda s: (s.played_at, s.id), reverse=True)[:8]
 
     return {
         "today": today,
-        "sessions": sessions,
-        "cycles": cycles,
         "cycle_summaries": cycle_summaries,
         "cycle": active_cycle,
         "summary": summary,
@@ -580,7 +575,6 @@ def build_snapshot(
         "current_week": active_week,
         "active": active_summary,
         "next_up": next_up,
-        "unlocked_today": unlocked,
         "games": challenge_games,
         "bonus_games": bonus_games,
         "all_games": all_time_games,

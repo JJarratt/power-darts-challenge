@@ -3,7 +3,6 @@
 {% block title %}Program{% endblock %}
 
 {% set is_current = cycle.status == 'current' %}
-{% set can_play = is_current %}
 {% set current_phase = 1 if snapshot.current_week <= 12 else 2 %}
 
 {% macro phase_section(heading, chip_class, chip_text, entries, snapshot, is_current, cycle, week_states) %}
@@ -121,21 +120,19 @@
       <tbody>
         {% set visible_ids = cycle_options|map(attribute='cycle.id')|list %}
         {% for row in snapshot.cycle_comparison %}
-          {% if row.game.slug in PROGRAM_SEQUENCE %}
-            <tr>
-              <td data-label="Game">{{ row.game.name }}</td>
-              {% for cell in row.cells %}
-                {% if cell.cycle.id in visible_ids %}
-                  <td data-label="Cycle {{ cell.cycle.number }}">
-                    {% if cell.best %}
-                      <span class="cell-score">{{ cell.best.points }}<small>/{{ row.game.max_points }}</small></span>
-                    {% else %}<span class="muted">—</span>{% endif %}
-                  </td>
-                {% endif %}
-              {% endfor %}
-              <td data-label="Best ever" class="cell-score">{{ row.best.points if row.best else '—' }}</td>
-            </tr>
-          {% endif %}
+          <tr>
+            <td data-label="Game">{{ row.game.name }}</td>
+            {% for cell in row.cells %}
+              {% if cell.cycle.id in visible_ids %}
+                <td data-label="Cycle {{ cell.cycle.number }}">
+                  {% if cell.best %}
+                    <span class="cell-score">{{ cell.best.points }}<small>/{{ row.game.max_points }}</small></span>
+                  {% else %}<span class="muted">—</span>{% endif %}
+                </td>
+              {% endif %}
+            {% endfor %}
+            <td data-label="Best ever" class="cell-score">{{ row.best.points if row.best else '—' }}</td>
+          </tr>
         {% endfor %}
       </tbody>
     </table>

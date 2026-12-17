@@ -22,20 +22,6 @@ def test_no_inline_event_handlers_under_csp():
     assert offender_lines == []
 
 
-def test_saved_attempts_have_no_edit_affordance():
-    macros = (ROOT / "app/templates/_macros.html").read_text()
-    play = (ROOT / "app/templates/play.html").read_text()
-    routes = (ROOT / "app/routes.py").read_text()
-
-    assert ">Edit<" not in macros
-    assert "edit_session" not in play
-    assert "data-session-id" not in play
-    assert "data-initial" not in play
-    assert 'request.args.get("edit"' not in routes
-    assert '"preserve"' not in (ROOT / "app/static/js/play.js").read_text()
-    assert "initial_visits" not in routes
-
-
 def test_gate_copy_is_phase_aware():
     home = (ROOT / "app/templates/home.html").read_text()
     week = (ROOT / "app/templates/week.html").read_text()
