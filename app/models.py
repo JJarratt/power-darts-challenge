@@ -1,4 +1,11 @@
-"""Database models."""
+"""Database models.
+
+SQLite is the reference database and stores naive UTC timestamps; ``utcnow``
+centralises that convention so date comparisons never mix aware/naive values.
+User-facing "today" is derived separately with ``user_today`` in the player's
+chosen timezone. JSON columns hold rich, immutable-ish attempt/calendar data,
+while denormalised columns (for example ``darts_thrown``) keep aggregates fast.
+"""
 
 from __future__ import annotations
 
@@ -24,12 +31,24 @@ def utcnow() -> datetime:
 
 
 def new_session_token() -> str:
-    """Random authentication identity, independent of the reusable row ID."""
+    """Random authentication identity, independent of the reusable row ID.
+
+    Stored in ``users.session_token`` and returned by ``User.get_id`` so a
+    deleted account's cookie cannot attach to a later row that reuses its
+    integer primary key. Changing/resetting a password rotates this token,
+    invalidating every existing browser session for that account.
+    """
     return secrets.token_urlsafe(32)
 
 
 def user_today(user: "User | None", now: datetime | None = None) -> date:
-    """Today's date in the user's own timezone (UTC when unset/unknown)."""
+    """Today's date in the user's own timezone (UTC when unset/unknown).
+
+    ``now`` is injectable for tests; a naive datetime is treated as UTC so
+    callers can pass ``utcnow()`` without producing a comparison error. Stored
+    timezone names are validated on change, but an unknown/legacy value falls
+    back to UTC rather than failing a page render.
+    """
     if user is None:
         return date.today()
     try:
@@ -43,9 +62,18 @@ def user_today(user: "User | None", now: datetime | None = None) -> date:
 
 
 class User(UserMixin, db.Model):
+    """A player account and their personal preferences.
+
+    Emails are stored lowercased and usernames are checked case-insensitively
+    in Python (SQLite's unique index is case-sensitive). Temporary-password
+    accounts carry ``must_change_password`` and are confined to the password
+    change/logout/static routes by ``_register_auth_guard``.
+    """
+
     __tablename__ = "users"
 
     id = db.Column(db.Integer, primary_key=True)
+    # Opaque Flask-Login identity; secret-ish and rotated on password change.
     session_token = db.Column(
         db.String(64), unique=True, index=True, nullable=False,
         default=new_session_token,
@@ -54,16 +82,26 @@ class User(UserMixin, db.Model):
     username = db.Column(db.String(80), unique=True, nullable=False)
     password_hash = db.Column(db.String(255), nullable=False)
     is_admin = db.Column(db.Boolean, default=False, nullable=False)
+    # True for admin-created/reset accounts until the player replaces the temp
+    # password; also true for a seeded first-run admin.
     must_change_password = db.Column(db.Boolean, default=False, nullable=False)
+    # Enables the optional per-attempt dart-set picker/breakdowns; requires at
+    # least one DartSet row before it can be turned on.
     dart_sets_enabled = db.Column(db.Boolean, default=False, nullable=False)
     theme = db.Column(db.String(20), default="dracula", nullable=False)
+    # Database column is named "timezone" for readability in exports, while the
+    # ORM property exposes ``User.timezone`` without clashing with the concept.
     timezone_name = db.Column(
         "timezone", db.String(64), default="UTC", nullable=False
     )
+    # JSON mapping {"<out score>": <route index>}; only non-default routes are
+    # stored, so absence means "use the chart's default checkout route".
     outchart_routes = db.Column(db.JSON, default=dict, nullable=False)
     created_at = db.Column(db.DateTime(timezone=True), default=utcnow, nullable=False)
     last_login_at = db.Column(db.DateTime(timezone=True))
 
+    # Deleting a player removes all of their data; the FKs also use SQLite
+    # ON DELETE CASCADE, but ORM-level cascades keep session deletes consistent.
     cycles = db.relationship(
         "ChallengeCycle",
         back_populates="user",
@@ -111,7 +149,13 @@ class User(UserMixin, db.Model):
         self.timezone_name = value
 
     def cycle_on(self, day: date | None = None) -> "ChallengeCycle | None":
-        """The cycle covering a date; latest start wins if ranges overlap."""
+        """The cycle covering a date; latest start wins if ranges overlap.
+
+        If no archived/current range matches (for example before a scheduled
+        future cycle, or in legacy data), fall back to the latest cycle rather
+        than returning ``None``; ``ensure_cycle`` is responsible for actually
+        rolling the calendar forward.
+        """
         day = day or user_today(self)
         matches = [
             c
@@ -143,7 +187,13 @@ def username_taken(username: str, *, exclude_id: int | None = None) -> bool:
 
 
 class ChallengeCycle(db.Model):
-    """One 24-week challenge run for a user."""
+    """One 24-week challenge run for a user.
+
+    A cycle snapshots its game order in ``program_sequence`` so later changes
+    to the global program cannot rewrite a player's past/future week mapping.
+    Archived cycles keep their attempts (and their ``end_date``) for history,
+    while the active cycle has ``end_date`` unset until it is replaced/rolled.
+    """
 
     __tablename__ = "challenge_cycles"
 
@@ -153,6 +203,7 @@ class ChallengeCycle(db.Model):
     )
     number = db.Column(db.Integer, nullable=False, default=1)
     start_date = db.Column(db.Date, nullable=False)
+    # Inclusive last day of an archived/rolled cycle; NULL while active.
     end_date = db.Column(db.Date)
     program_sequence = db.Column(
         db.JSON, nullable=False, default=lambda: list(PROGRAM_SEQUENCE)
@@ -193,7 +244,13 @@ class ChallengeCycle(db.Model):
         return "current"
 
     def dates(self) -> list[date]:
-        """Monday of each of the 24 weeks, respecting any pause overrides."""
+        """Monday of each of the 24 weeks, respecting any pause overrides.
+
+        ``week_dates`` is written as ISO strings in JSON and may be stale or
+        malformed after manual edits, so only a complete 24-entry calendar is
+        trusted; otherwise fall back to the regular weekly cadence from
+        ``start_date``.
+        """
         if self.week_dates:
             parsed = [date.fromisoformat(str(value)) for value in self.week_dates]
             if len(parsed) == 24:
@@ -201,12 +258,20 @@ class ChallengeCycle(db.Model):
         return [self.start_date + timedelta(weeks=index) for index in range(24)]
 
     def week_start(self, week: int) -> date:
+        """Monday of a 1-based week number (callers validate the range)."""
         return self.dates()[week - 1]
 
     def week_end(self, week: int) -> date:
+        """Sunday of a 1-based week number (inclusive)."""
         return self.week_start(week) + timedelta(days=6)
 
     def week_for(self, day: date) -> int:
+        """Map a calendar date to its 1-based week, clamping to 1..24.
+
+        Dates before the first week map to week 1 and dates after the last
+        Monday stay in week 24; callers only care about the active cycle's
+        current week, and this avoids out-of-range indexes during rollover.
+        """
         starts = self.dates()
         if day < starts[0]:
             return 1
@@ -219,9 +284,11 @@ class ChallengeCycle(db.Model):
         return current
 
     def sequence(self) -> list[str]:
+        """Return a mutable copy of the slug order snapshotted by this cycle."""
         return list(self.program_sequence or PROGRAM_SEQUENCE)
 
     def date_range(self) -> str:
+        """Human-readable inclusive date range for the cycle summary."""
         end = self.end_date or self.scheduled_end
         return f"{self.week_start(1):%d %b %Y} – {end:%d %b %Y}"
 
@@ -244,6 +311,7 @@ class DartSet(db.Model):
         db.Integer, db.ForeignKey("users.id", ondelete="CASCADE"), nullable=False
     )
     name = db.Column(db.String(80), nullable=False)
+    # Optional weight in grams; NULL means unspecified and renders as blank.
     weight_grams = db.Column(db.Float)
     is_default = db.Column(db.Boolean, default=False, nullable=False)
     created_at = db.Column(db.DateTime(timezone=True), default=utcnow, nullable=False)
@@ -256,6 +324,7 @@ class DartSet(db.Model):
 
     @property
     def label(self) -> str:
+        """Picker label, including weight when present (``:g`` trims .0)."""
         if self.weight_grams:
             return f"{self.name} · {self.weight_grams:g}g"
         return self.name
@@ -272,7 +341,14 @@ class DartSet(db.Model):
 
 
 class PlaySession(db.Model):
-    """One completed attempt, either in the challenge or a bonus game."""
+    """One completed attempt, either in the challenge or a bonus game.
+
+    Rows are append-only from the app's perspective: there is no edit endpoint,
+    and attempts are deleted/re-entered if a mistake was saved. ``visits`` is
+    the raw normalised input (choice integers for count games, dart lists for
+    dart games) used by specialised stats; most views read the denormalised
+    summary columns instead to avoid parsing JSON.
+    """
 
     __tablename__ = "play_sessions"
 
@@ -280,6 +356,8 @@ class PlaySession(db.Model):
     user_id = db.Column(
         db.Integer, db.ForeignKey("users.id", ondelete="CASCADE"), nullable=False
     )
+    # Bonus attempts leave cycle_id/week_index NULL; challenge attempts link to
+    # the cycle and week active when they were played.
     cycle_id = db.Column(
         db.Integer,
         db.ForeignKey("challenge_cycles.id", ondelete="CASCADE"),
@@ -294,7 +372,10 @@ class PlaySession(db.Model):
         db.ForeignKey("dart_sets.id", ondelete="SET NULL"),
         nullable=True,
     )
+    # Snapshot of the set name at save time; survives set deletion/rename
+    # (rename updates it for existing rows, delete leaves it in place).
     dart_set_name = db.Column(db.String(80), nullable=False, default="")
+    # Local calendar date in the player's timezone, not a UTC timestamp.
     played_at = db.Column(db.Date, default=date.today, nullable=False)
     points = db.Column(db.Integer, nullable=False, default=0)
     secondary = db.Column(db.Integer, nullable=False, default=0)
@@ -308,6 +389,8 @@ class PlaySession(db.Model):
     cycle = db.relationship("ChallengeCycle", back_populates="sessions")
     dart_set = db.relationship("DartSet")
 
+    # These composite indexes cover the main filters: cycle pages, game
+    # cards/stats, history mode/date ordering and per-game variant rollups.
     __table_args__ = (
         Index("ix_play_sessions_user_cycle", "user_id", "cycle_id"),
         Index("ix_play_sessions_user_game", "user_id", "game_slug"),
@@ -320,7 +403,13 @@ class PlaySession(db.Model):
 
 
 class LoginAttempt(db.Model):
-    """A failed login used by the shared, multi-worker throttle."""
+    """A failed login used by the shared, multi-worker throttle.
+
+    ``key`` is ``"<client-address>|<normalised-email>"`` and ``attempted_at``
+    is Unix epoch seconds (a float) so pruning by age is a simple numeric
+    comparison across processes. Rows older than the throttle window are
+    trimmed whenever a new attempt is recorded in ``app.auth``.
+    """
 
     __tablename__ = "login_attempts"
 
@@ -351,4 +440,5 @@ class Invite(db.Model):
 
     @property
     def is_valid(self) -> bool:
+        """A link can be used once and only before its expiry timestamp."""
         return self.used_at is None and self.expires_at > utcnow()
