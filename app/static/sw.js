@@ -4,7 +4,7 @@
  * exists so the app can be installed and so navigation fails gracefully with
  * a styled offline page instead of a browser error.
  */
-const VERSION = "pdc-v11";
+const VERSION = "pdc-v12";
 const PRECACHE = `${VERSION}-precache`;
 const RUNTIME = `${VERSION}-runtime`;
 
