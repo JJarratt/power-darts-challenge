@@ -129,9 +129,8 @@
         {% set w = active.week + offset %}
         {% if 1 <= w <= WEEKS %}
           {% set entry = snapshot.weeks[w - 1] %}
-          {% set skipped = w in (snapshot.cycle.skipped_weeks or []) %}
-          {% set is_locked = skipped or ((w <= 12) != (snapshot.current_week <= 12)) or (w != snapshot.current_week and not snapshot.unlocked_today) %}
-          {{ week_tile(entry, snapshot.current_week, is_locked, snapshot.cycle, skipped) }}
+          {% set state = week_states[w] %}
+          {{ week_tile(entry, snapshot.current_week, state.locked, snapshot.cycle, state.skipped) }}
         {% endif %}
       {% endfor %}
     </div>

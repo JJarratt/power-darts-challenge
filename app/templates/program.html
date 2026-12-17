@@ -6,7 +6,7 @@
 {% set can_play = is_current %}
 {% set current_phase = 1 if snapshot.current_week <= 12 else 2 %}
 
-{% macro phase_section(heading, chip_class, chip_text, entries, snapshot, is_current, current_phase, cycle) %}
+{% macro phase_section(heading, chip_class, chip_text, entries, snapshot, is_current, cycle, week_states) %}
 <section class="section cycle-block">
   <div class="section-head">
     <h2>{{ heading }}</h2>
@@ -14,10 +14,9 @@
   </div>
   <div class="program-grid">
     {% for entry in entries %}
-      {% set phase_locked = entry.phase != current_phase %}
-      {% set gate_locked = entry.week != snapshot.current_week and not snapshot.unlocked_today %}
-      {% set skipped = is_current and entry.week in (cycle.skipped_weeks or []) %}
-      {% set locked = is_current and (skipped or phase_locked or gate_locked) %}
+      {% set state = week_states[entry.week] if week_states else none %}
+      {% set skipped = is_current and state and state.skipped %}
+      {% set locked = is_current and state and state.locked %}
       {{ week_tile(entry, snapshot.current_week if is_current else None, locked, cycle, skipped) }}
     {% endfor %}
   </div>
@@ -70,11 +69,11 @@
 </section>
 
 {% if is_current and current_phase == 2 %}
-  {{ phase_section('Phase 2 · weeks 13–24', 'chip-cyan', 'Beat your scores', snapshot.weeks[12:], snapshot, is_current, current_phase, cycle) }}
-  {{ phase_section('Phase 1 · weeks 1–12', 'chip-pink', 'Foundation', snapshot.weeks[:12], snapshot, is_current, current_phase, cycle) }}
+  {{ phase_section('Phase 2 · weeks 13–24', 'chip-cyan', 'Beat your scores', snapshot.weeks[12:], snapshot, is_current, cycle, week_states) }}
+  {{ phase_section('Phase 1 · weeks 1–12', 'chip-pink', 'Foundation', snapshot.weeks[:12], snapshot, is_current, cycle, week_states) }}
 {% else %}
-  {{ phase_section('Phase 1 · weeks 1–12', 'chip-pink', 'Foundation', snapshot.weeks[:12], snapshot, is_current, current_phase, cycle) }}
-  {{ phase_section('Phase 2 · weeks 13–24', 'chip-cyan', 'Beat your scores', snapshot.weeks[12:], snapshot, is_current, current_phase, cycle) }}
+  {{ phase_section('Phase 1 · weeks 1–12', 'chip-pink', 'Foundation', snapshot.weeks[:12], snapshot, is_current, cycle, week_states) }}
+  {{ phase_section('Phase 2 · weeks 13–24', 'chip-cyan', 'Beat your scores', snapshot.weeks[12:], snapshot, is_current, cycle, week_states) }}
 {% endif %}
 
 <section class="section">

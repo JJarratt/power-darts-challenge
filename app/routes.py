@@ -24,16 +24,13 @@ from sqlalchemy.orm.attributes import flag_modified
 
 from .charts import line_chart
 from .cycles import (
-    current_week,
+    challenge_week_states,
     ensure_cycle,
     gap_info,
     gate_status,
     game_for_cycle_week,
-    missed_weeks,
-    phase_locked_message,
     resume_missed,
     skip_missed,
-    weekly_unlocked,
 )
 from .extensions import db
 from .games import BONUS_GAMES, GAME_BY_SLUG, GAMES, WEEKS, Game
@@ -132,6 +129,7 @@ def home():
         gate=gate,
         gap=gap,
         next_up=snapshot["next_up"],
+        week_states=challenge_week_states(current_user, cycle, snapshot["today"]),
     )
 
 
@@ -192,23 +190,17 @@ def week(week: int):
     visit_stats = special_visit_stats(current_user.id, game)
     is_active = selected.id == active_cycle.id
     today = user_today(current_user)
-    current = is_active and week == current_week(active_cycle, today)
     snapshot = {"cycle": selected}
-    phase_message = (
-        phase_locked_message(active_cycle, week, today)
+    state = (
+        challenge_week_states(current_user, active_cycle, today)[week]
         if is_active
-        else None
-    )
-    locked = bool(phase_message) or (
-        is_active
-        and not current
-        and not weekly_unlocked(current_user, active_cycle, today)
-    )
-    skipped = is_active and week in (active_cycle.skipped_weeks or [])
-    missed = (
-        is_active
-        and not skipped
-        and week in missed_weeks(active_cycle, today)
+        else {
+            "locked": False,
+            "phase_locked": False,
+            "phase_message": None,
+            "skipped": False,
+            "missed": False,
+        }
     )
     return render_template(
         "week.html",
@@ -220,11 +212,11 @@ def week(week: int):
         visit_stats=visit_stats,
         cycle=selected,
         is_active_cycle=is_active,
-        locked=locked or skipped or missed,
-        phase_locked=bool(phase_message),
-        phase_message=phase_message,
-        skipped=skipped,
-        missed=missed,
+        locked=state["locked"],
+        phase_locked=state["phase_locked"],
+        phase_message=state["phase_message"],
+        skipped=state["skipped"],
+        missed=state["missed"],
         prev_week=week - 1 if week > 1 else None,
         next_week=week + 1 if week < WEEKS else None,
     )
@@ -246,22 +238,18 @@ def play(week: int):
     )
     game = summary["game"]
 
-    if week in (cycle.skipped_weeks or []):
+    state = challenge_week_states(current_user, cycle, today)[week]
+    if state["skipped"]:
         flash("That week was skipped.", "info")
         return redirect(url_for("main.week", week=week, cycle=cycle.id))
-    if week in missed_weeks(cycle, today):
+    if state["missed"]:
         flash("Choose Skip or Resume for your missed weeks first.", "info")
         return redirect(url_for("main.home"))
-
-    phase_message = phase_locked_message(cycle, week, today)
-    if phase_message:
-        flash(phase_message, "info")
+    if state["phase_locked"]:
+        flash(state["phase_message"], "info")
         return redirect(url_for("main.week", week=week, cycle=cycle.id))
-
-    if week != current_week(cycle, today) and not weekly_unlocked(
-        current_user, cycle, today
-    ):
-        flash("Play this week's challenge first to unlock the rest of today.", "info")
+    if state["gate_locked"]:
+        flash(state["gate_message"], "info")
         return redirect(url_for("main.week", week=week, cycle=cycle.id))
 
     game_stats_entry = game_stats(
@@ -435,13 +423,19 @@ def games():
 @bp.get("/program")
 @login_required
 def program():
-    selected = _select_cycle(request.args.get("cycle", type=int))
+    selected, active_cycle = _resolve_cycle(request.args.get("cycle", type=int))
     snapshot = build_snapshot(current_user, selected)
+    week_states = (
+        challenge_week_states(current_user, selected, snapshot["today"])
+        if selected.id == active_cycle.id
+        else {}
+    )
     return render_template(
         "program.html",
         snapshot=snapshot,
         cycle=selected,
         cycle_options=cycle_choices(snapshot),
+        week_states=week_states,
     )
 
 
