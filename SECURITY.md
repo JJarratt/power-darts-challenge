@@ -101,10 +101,10 @@ non-Docker processes, export variables into the shell first.
 - Invite tokens appear in URLs and may be captured by reverse-proxy/access logs
   or browser history. They are one-time and expire, but logs should still be
   protected.
-- The Docker image runs as a non-root user (uid 10001). Compose binds port
-  8000 to host loopback by default. When a reverse proxy is used, keep the
-  backend on localhost/private networking and firewall it from untrusted
-  networks.
+- The Docker image runs as a non-root user (uid 10001). Compose publishes port
+  8000 on all host interfaces by default. Restrict it with a firewall or
+  private network, or bind to `127.0.0.1:8000:8000` when only a same-host
+  reverse proxy should reach the backend.
 - The service worker caches static assets and an offline page only; it does not
   intercept `/api/` or cache scores.
 - `/healthz` is public and reports only database availability. Debug mode must
