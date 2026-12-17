@@ -8,6 +8,7 @@ browser. Each test starts from a fresh server with an empty seeded database.
 from __future__ import annotations
 
 import os
+import re
 import socket
 import subprocess
 import sys
@@ -157,6 +158,11 @@ def test_player_can_save_and_route_is_locked_in(page, base_url):
     expect(row).to_contain_text("Delete")
     assert row.locator("a", has_text="Edit").count() == 0
 
+    page.goto(f"{base_url}/program")
+    with page.expect_navigation():
+        page.select_option("#cycle-select", index=0)
+    expect(page).to_have_url(re.compile(r".*/program\?cycle=\d+$"))
+
 
 def test_admin_can_download_database_export(page, base_url):
     import zipfile
@@ -181,6 +187,15 @@ def test_double_trouble_shows_checkout_stats(page, base_url):
         for text in page.locator(".stat-grid--checkout .stat-label").all_inner_texts()
     ]
     assert labels == ["checkout", "average doubles", "all-time best", "last played"]
+    week_styles = page.evaluate("""() => {
+        const nowrap = document.querySelector('.stat-value--nowrap');
+        const grid = document.querySelector('.stat-grid--checkout');
+        return {
+            whiteSpace: nowrap && getComputedStyle(nowrap).whiteSpace,
+            gridDisplay: grid && getComputedStyle(grid).display,
+        };
+    }""")
+    assert week_styles == {"whiteSpace": "nowrap", "gridDisplay": "grid"}
     all_time = page.locator(".stat", has_text="All-time best").locator(
         ".stat-value--nowrap"
     )
@@ -220,8 +235,17 @@ def test_bobs27_checkout_chip_on_card_and_play(page, base_url):
     page.goto(f"{base_url}/play/game/bobs-27")
     expect(page.locator("#checkout-chip")).to_contain_text("Checkout 0%")
 
+    # Classic busts after five missed doubles; the pad truncates and saves.
+    for _ in range(5):
+        page.locator(".choice-btn[data-value='0']").click()
+        page.locator("#record-btn").click()
+    expect(page.locator("#visit-count")).to_have_text("5/21")
+    expect(page.locator("#save-btn")).to_be_enabled()
+    page.locator("#save-btn").click()
+    page.wait_for_url(f"{base_url}/games")
 
-def test_outchart_tap_to_cycle_persists(page, base_url):
+
+def test_outchart_tap_to_cycle_persists(page, base_url, smoke_database):
     page.goto(f"{base_url}/outchart")
     # Pills run ascending and start scrolled fully left (2–32 tappable),
     # while 170–160 remains the selected pill for the chart at the top.
@@ -259,6 +283,8 @@ def test_outchart_tap_to_cycle_persists(page, base_url):
           pillFontSizes: [...new Set(pillFontSizes)],
           pillHeights: [...new Set(pillHeights)],
           pillFonts: [...new Set(pillFonts)],
+          pillWeights: [...new Set([...document.querySelectorAll('.outchart-out, .dart')]
+            .map((el) => getComputedStyle(el).fontWeight))],
         };
     }""")
     assert len(colours["badgeColours"]) == 1
@@ -266,10 +292,11 @@ def test_outchart_tap_to_cycle_persists(page, base_url):
     assert colours["bull"] != colours["treble"]
     assert not colours["singleText"].startswith("S")
     assert colours["singleFontSize"] == colours["outFontSize"]
-    assert len(colours["pillFontSizes"]) == 1
-    assert len(colours["pillHeights"]) == 1
+    assert colours["pillFontSizes"] == ["16px"]
+    assert colours["pillHeights"] == [38]
     assert len(colours["pillFonts"]) == 1
-    assert "Inter" in colours["pillFonts"][0]
+    assert colours["pillFonts"][0].startswith("Inter")
+    assert colours["pillWeights"] == ["700"]
 
     # Tapping the first pill jumps straight to the low bands; the ribbon stays
     # at its initial position and selection rather than following the scroll.
@@ -297,6 +324,63 @@ def test_outchart_tap_to_cycle_persists(page, base_url):
     page.locator("#out-68").click()
     expect(page.locator("#out-68")).to_contain_text("T20")
     expect(page.locator("#out-68")).to_contain_text("D4")
+
+    expected_themes = {
+        "dracula": {
+            "out": "rgb(130, 87, 201)",
+            "single": "rgb(244, 242, 238)",
+            "double": "rgb(139, 233, 253)",
+            "treble": "rgb(198, 58, 74)",
+        },
+        "mvgreen": {
+            "out": "rgb(15, 157, 60)",
+            "single": "rgb(233, 246, 230)",
+            "double": "rgb(183, 245, 0)",
+            "treble": "rgb(179, 42, 32)",
+        },
+        "steel": {
+            "out": "rgb(20, 35, 66)",
+            "single": "rgb(255, 255, 255)",
+            "double": "rgb(30, 90, 138)",
+            "treble": "rgb(180, 35, 24)",
+        },
+    }
+    try:
+        for slug, colours in expected_themes.items():
+            page.goto(f"{base_url}/account/password")
+            page.locator(f'input[name="theme"][value="{slug}"]').check(force=True)
+            page.locator('form[action="/account/theme"] button').click()
+            page.wait_for_url(re.compile(r".*/account/password.*"))
+            page.goto(f"{base_url}/outchart")
+            styles = page.evaluate("""() => {
+                const style = (selector) => {
+                    const el = document.querySelector(selector);
+                    const computed = getComputedStyle(el);
+                    return { bg: computed.backgroundColor, shadow: computed.boxShadow };
+                };
+                return {
+                    out: style('.outchart-out'),
+                    single: style('.dart.is-s'),
+                    double: style('.dart.is-d'),
+                    treble: style('.dart.is-t'),
+                    bull: style('.dart.is-bull'),
+                };
+            }""")
+            assert styles["out"]["bg"] == colours["out"]
+            assert styles["single"]["bg"] == colours["single"]
+            assert styles["double"]["bg"] == colours["double"]
+            assert styles["treble"]["bg"] == colours["treble"]
+            assert styles["bull"]["bg"] == colours["double"]
+            if slug == "steel":
+                assert "2px inset" in styles["single"]["shadow"]
+    finally:
+        import sqlite3
+
+        with sqlite3.connect(smoke_database, timeout=10) as connection:
+            connection.execute(
+                "UPDATE users SET theme = 'dracula' WHERE email = ?",
+                (EMAIL,),
+            )
 
 
 def test_outchart_mobile_pills_are_full_bleed_and_flush(page, base_url):
