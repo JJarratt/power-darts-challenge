@@ -165,9 +165,10 @@ SESSION_COOKIE_SECURE=0
 ```
 
 Keep `SESSION_COOKIE_SECURE=0` for plain HTTP; set it to `1` behind HTTPS.
-Compose binds port 8000 to host loopback by default. Change
-`docker-compose.yml` to `"8000:8000"` only when you intentionally want LAN
-access and understand the HTTP exposure.
+Compose publishes port 8000 on all host interfaces so the app is reachable at
+`http://<host>:8000`, including private/Tailscale addresses. Restrict it with
+your host firewall or private network, or change the mapping to
+`127.0.0.1:8000:8000` when only a same-host reverse proxy should reach it.
 `.env` and `data/` are gitignored, so they never leave your machine.
 
 The container runs as uid 10001, which is why `data` needs the `chown` above.
