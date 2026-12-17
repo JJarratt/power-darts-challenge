@@ -96,6 +96,21 @@ def _pb_by_variant(entry: dict) -> dict:
     }
 
 
+def _chart_entry(
+    game: Game,
+    stats: dict,
+    *,
+    variant: object = None,
+    min_value: int | None = None,
+) -> dict:
+    return {
+        "game": game,
+        "variant": variant,
+        "stats": stats,
+        "chart": line_chart(stats["series"], game.max_points, min_value=min_value),
+    }
+
+
 def _dart_set_context() -> dict:
     """Sets, feature flag and preselection for the score pad."""
     sets = sorted(
@@ -601,52 +616,29 @@ def progress():
         game_stats(game, cycle_sessions) for game in GAMES
     ] if summary else []
     challenge_entries = snapshot["games"] if scope == "all" else cycle_games
-    chart_entries = []
-    for entry in challenge_entries:
-        game = entry["game"]
-        chart_entries.append(
-            {
-                "game": game,
-                "stats": entry,
-                "chart": line_chart(
-                    entry["series"],
-                    game.max_points,
-                    min_value=None if game.scoring == "bobs27" else 0,
-                ),
-            }
+    chart_entries = [
+        _chart_entry(
+            entry["game"],
+            entry,
+            min_value=None if entry["game"].scoring == "bobs27" else 0,
         )
+        for entry in challenge_entries
+    ]
 
     bonus_entries = []
     for entry in snapshot["bonus_games"]:
         game = entry["game"]
         if game.variants:
             for variant in game.variants:
-                stats = entry["variant_stats"][variant.key]
                 bonus_entries.append(
-                    {
-                        "game": game,
-                        "variant": variant,
-                        "stats": stats,
-                        "chart": line_chart(
-                            stats["series"],
-                            game.max_points,
-                            min_value=None,
-                        ),
-                    }
+                    _chart_entry(
+                        game,
+                        entry["variant_stats"][variant.key],
+                        variant=variant,
+                    )
                 )
         else:
-            bonus_entries.append(
-                {
-                    "game": game,
-                    "variant": None,
-                    "stats": entry,
-                    "chart": line_chart(
-                        entry["series"],
-                        game.max_points,
-                        min_value=None,
-                    ),
-                }
-            )
+            bonus_entries.append(_chart_entry(game, entry))
 
     all_time_rows = [
         {

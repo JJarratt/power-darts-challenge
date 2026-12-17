@@ -275,8 +275,7 @@ Games are data, not routes. Add a `Game(...)` definition in `app/games.py` and
 register it in `GAMES` or `BONUS_GAMES`; challenge games also need their slug in
 `PROGRAM_SEQUENCE` (cycles snapshot that list, so past weeks never move).
 
-A definition declares its visits, darts, entry style (`count`, `finish` or
-`darts`), choices or dart options, per-visit points, starting score, variants,
+A definition declares its visits, darts, entry style (`count` or `darts`), choices or dart options, per-visit points, starting score, variants,
 maximum, secondary stat and an optional pad layout. The generic play pad, save
 API, History, Bonus Games card, Progress chart and PB logic pick it up
 automatically.
