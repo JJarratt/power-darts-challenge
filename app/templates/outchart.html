@@ -1,6 +1,19 @@
 {% extends "base.html" %}
 {% block title %}Outchart{% endblock %}
 
+{% macro row_body(entry, row) -%}
+  <span class="outchart-out">{{ entry.score }}</span>
+  <span class="outchart-route">
+    {% for token in row.route %}
+      <span class="dart is-{{ token_kind(token) }}">{{ token_label(token) }}</span>
+    {% endfor %}
+    {% for _ in range(3 - row.route|length) %}
+      <span class="dart is-empty" aria-hidden="true"></span>
+    {% endfor %}
+  </span>
+  <span class="outchart-dot"{% if not row.custom %} hidden{% endif %} data-custom-dot aria-hidden="true"></span>
+{%- endmacro %}
+
 {% block content %}
 <div class="page-head">
   <div>
@@ -29,31 +42,13 @@
               <button class="outchart-row is-tappable" id="out-{{ entry.score }}" type="submit"
                       data-score="{{ entry.score }}" data-index="{{ row.index }}"
                       aria-label="{{ entry.score }}, {{ row.route|join(' ') }}. Activate to change route.">
-                <span class="outchart-out">{{ entry.score }}</span>
-                <span class="outchart-route">
-                  {% for token in row.route %}
-                    <span class="dart is-{{ token_kind(token) }}">{{ token_label(token) }}</span>
-                  {% endfor %}
-                  {% for _ in range(3 - row.route|length) %}
-                    <span class="dart is-empty" aria-hidden="true"></span>
-                  {% endfor %}
-                </span>
-                <span class="outchart-dot"{% if not row.custom %} hidden{% endif %} data-custom-dot aria-hidden="true"></span>
+                {{ row_body(entry, row) }}
               </button>
             </form>
           {% else %}
             <div class="outchart-row" id="out-{{ entry.score }}" data-score="{{ entry.score }}" data-index="0"
                  aria-label="{{ entry.score }}, {{ row.route|join(' ') }}">
-              <span class="outchart-out">{{ entry.score }}</span>
-              <span class="outchart-route">
-                {% for token in row.route %}
-                  <span class="dart is-{{ token_kind(token) }}">{{ token_label(token) }}</span>
-                {% endfor %}
-                {% for _ in range(3 - row.route|length) %}
-                  <span class="dart is-empty" aria-hidden="true"></span>
-                {% endfor %}
-              </span>
-              <span class="outchart-dot" hidden aria-hidden="true"></span>
+              {{ row_body(entry, row) }}
             </div>
           {% endif %}
         {% endfor %}

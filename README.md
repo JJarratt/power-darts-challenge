@@ -274,7 +274,6 @@ automatically.
 
 ```bash
 flask --app app migrate
-flask --app app init-db
 flask --app app create-admin you@example.com 'a-strong-password' --username you
 flask --app app seed-admin
 ```

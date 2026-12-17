@@ -179,7 +179,6 @@ def gate_status(
         "unlocked": unlocked,
         "week_start": cycle.week_start(week),
         "week_end": cycle.week_end(week),
-        "needs_first": not unlocked,
     }
 
 

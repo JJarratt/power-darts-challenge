@@ -281,7 +281,7 @@ def test_max_content_length_parsing(monkeypatch):
             _as_positive_int("MAX_CONTENT_LENGTH", 1234)
 
 
-def test_web_startup_verifies_schema_without_migrating(tmp_path, monkeypatch):
+def test_web_startup_verifies_schema_without_migrating(tmp_path):
     database = tmp_path / "unmigrated.db"
     class UnmigratedConfig(Config):
         TESTING = False
@@ -292,7 +292,6 @@ def test_web_startup_verifies_schema_without_migrating(tmp_path, monkeypatch):
         ADMIN_USERNAME = "admin"
         SQLALCHEMY_DATABASE_URI = f"sqlite:///{database}"
 
-    monkeypatch.delenv("RUN_SCHEMA_MIGRATIONS", raising=False)
     with pytest.raises(RuntimeError, match="flask migrate"):
         create_app(UnmigratedConfig)
     assert database.exists()  # SQLite creates the empty file on connect.

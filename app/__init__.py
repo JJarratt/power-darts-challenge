@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import os
 import sqlite3
 import sys
 from datetime import date, datetime
@@ -110,17 +109,11 @@ def create_app(config_object: type[Config] | object = Config) -> Flask:
     _register_errors(app)
 
     with app.app_context():
-        running_migration = any(
-            argument in {"migrate", "init-db"} for argument in sys.argv[1:]
-        )
-        if app.config["TESTING"] or os.environ.get("RUN_SCHEMA_MIGRATIONS") == "1":
-            run_schema_migrations()
+        running_migration = "migrate" in sys.argv[1:]
+        if app.config["TESTING"]:
+            db.create_all()
             ensure_seed_admin(app)
-        elif running_migration:
-            # The CLI command itself will run migrations; do not verify or seed
-            # against a database that may not exist yet.
-            pass
-        elif os.environ.get("VERIFY_SCHEMA_ON_STARTUP", "1") == "1":
+        elif not running_migration:
             _verify_schema()
             ensure_seed_admin(app)
 
@@ -132,56 +125,23 @@ def _verify_schema() -> None:
     from sqlalchemy import inspect
 
     inspector = inspect(db.engine)
-    tables = set(inspector.get_table_names())
-    required = {
-        "users",
-        "challenge_cycles",
-        "dart_sets",
-        "play_sessions",
-        "invites",
-        "login_attempts",
-    }
-    missing = required - tables
-    if missing:
+    missing_tables = sorted(
+        set(db.metadata.tables) - set(inspector.get_table_names())
+    )
+    if missing_tables:
         raise RuntimeError(
             "Database schema is missing tables "
-            f"{sorted(missing)}; run `flask migrate` before starting the web process."
+            f"{missing_tables}; run `flask migrate` before starting the web process."
         )
-    user_columns = {column["name"] for column in inspector.get_columns("users")}
-    if (
-        "session_token" not in user_columns
-        or "outchart_routes" not in user_columns
-        or "timezone" not in user_columns
-    ):
-        raise RuntimeError(
-            "Database schema is not compatible with this version; start with a "
-            "fresh database (see README)."
-        )
-    cycle_columns = {
-        column["name"] for column in inspector.get_columns("challenge_cycles")
-    }
-    if not {
-        "program_started_at",
-        "week_dates",
-        "skipped_weeks",
-    }.issubset(cycle_columns):
-        raise RuntimeError(
-            "Database schema is not compatible with this version; start with a "
-            "fresh database (see README)."
-        )
-    session_columns = {
-        column["name"] for column in inspector.get_columns("play_sessions")
-    }
-    if "darts_thrown" not in session_columns:
-        raise RuntimeError(
-            "Database schema is not compatible with this version; start with a "
-            "fresh database (see README)."
-        )
-
-
-def run_schema_migrations() -> None:
-    """Create the current baseline schema on a fresh database."""
-    db.create_all()
+    for table_name, table in db.metadata.tables.items():
+        existing = {
+            column["name"] for column in inspector.get_columns(table_name)
+        }
+        if {column.name for column in table.columns} - existing:
+            raise RuntimeError(
+                "Database schema is not compatible with this version; start "
+                "with a fresh database (see README)."
+            )
 
 
 def _ensure_sqlite_directory(app: Flask) -> None:
@@ -229,11 +189,6 @@ def ensure_seed_admin(app: Flask) -> None:
         "Seeded admin account %s -- change the password after first login.",
         admin.email,
     )
-    if app.config["ADMIN_PASSWORD"] in {"", "changeme", "changeme-please"}:
-        app.logger.warning(
-            "ADMIN_PASSWORD is a placeholder value. Set a strong ADMIN_PASSWORD "
-            "before the first run, or change the password immediately."
-        )
 
 
 def _register_auth_guard(app: Flask) -> None:
@@ -267,8 +222,6 @@ def _register_auth_guard(app: Flask) -> None:
 def _register_context(app: Flask) -> None:
     @app.context_processor
     def inject_globals():
-        from flask_login import current_user
-
         from .models import utcnow
 
         if current_user.is_authenticated:
@@ -324,16 +277,10 @@ def _register_context(app: Flask) -> None:
 
 
 def _register_cli(app: Flask) -> None:
-    @app.cli.command("init-db")
-    def init_db():
-        """Create database tables."""
-        run_schema_migrations()
-        click.echo("Database ready.")
-
     @app.cli.command("migrate")
     def migrate():
-        """Apply the additive schema upgrade and conservative cycle repair."""
-        run_schema_migrations()
+        """Create the current baseline schema on a fresh database."""
+        db.create_all()
         click.echo("Database migration complete.")
 
     @app.cli.command("create-admin")

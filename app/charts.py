@@ -56,7 +56,6 @@ def line_chart(
                 "x": x,
                 "y": y,
                 "points": score,
-                "date": played_at,
                 "label": played_at.strftime("%d %b")
                 if hasattr(played_at, "strftime")
                 else str(played_at),
@@ -93,9 +92,5 @@ def line_chart(
         "pb": best,
         "pb_y": pb_y,
         "grid": grid,
-        "first": series[0],
-        "last": series[-1],
         "count": count,
-        "min": low,
-        "max": high,
     }

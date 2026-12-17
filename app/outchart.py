@@ -27,8 +27,6 @@ class OutEntry:
     bogey: bool
     default: tuple[str, ...] | None
     alternatives: tuple[tuple[str, ...], ...]
-    labels: tuple[str, ...]
-    safety: dict | None
 
     @property
     def routes(self) -> tuple[tuple[str, ...], ...]:
@@ -98,15 +96,12 @@ def _entry(score: int, raw: dict) -> OutEntry:
     alternatives_raw = raw.get("alternatives") or []
     default = tuple(raw["default"]) if raw.get("default") else None
     alternatives = tuple(tuple(item["route"]) for item in alternatives_raw)
-    labels = tuple(str(item.get("label") or "") for item in alternatives_raw)
     return OutEntry(
         score=score,
         band=str(raw.get("band") or ""),
         bogey=bool(raw.get("bogey")),
         default=default,
         alternatives=alternatives,
-        labels=labels,
-        safety=raw.get("safety"),
     )
 
 

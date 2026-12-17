@@ -302,6 +302,37 @@ def special_visit_stats(user_id: int, game: Game) -> dict | None:
     return {"label": label, "value": count, "suffix": ""}
 
 
+def _game_summary(
+    game: Game,
+    sessions: list[AttemptFact],
+    *,
+    include_series: bool,
+) -> dict:
+    ordered = sorted(sessions, key=lambda s: (s.played_at, s.id))
+    best = _best(sessions, game)
+    return {
+        "attempts": len(sessions),
+        "darts_thrown": sum(s.darts_thrown for s in sessions),
+        "best": best,
+        "best_points": best.points if best else 0,
+        "best_secondary": best.secondary if best else 0,
+        "average": round(sum(s.points for s in sessions) / len(sessions), 1)
+        if sessions
+        else 0,
+        "average_secondary": round(
+            sum(s.secondary for s in sessions) / len(sessions), 1
+        )
+        if sessions
+        else 0.0,
+        "last_played": ordered[-1].played_at if ordered else None,
+        "series": [
+            (s.played_at, s.points, s.id) for s in ordered
+        ]
+        if include_series
+        else [],
+    }
+
+
 def game_stats(
     game: Game,
     sessions: list[AttemptFact],
@@ -315,58 +346,19 @@ def game_stats(
         for s in sessions
         if s.game_slug == game.slug and (variant is None or s.variant == variant)
     ]
-    ordered = sorted(gs, key=lambda s: (s.played_at, s.id))
-    best = _best(gs, game)
+    summary = _game_summary(game, gs, include_series=include_series)
     stats = {
         "game": game,
-        "attempts": len(gs),
-        "darts_thrown": sum(s.darts_thrown for s in gs),
-        "best": best,
-        "best_points": best.points if best else 0,
-        "best_secondary": best.secondary if best else 0,
-        "average": round(sum(s.points for s in gs) / len(gs), 1) if gs else 0,
-        "average_secondary": round(
-            sum(s.secondary for s in gs) / len(gs), 1
-        )
-        if gs
-        else 0.0,
+        **summary,
         "checkout": _checkout_stats(game, gs),
-        "last_played": ordered[-1].played_at if ordered else None,
-        "series": [
-            (s.played_at, s.points, s.id) for s in ordered
-        ]
-        if include_series
-        else [],
         "variant": variant or "",
         "variant_stats": {},
     }
     for v in game.variants:
         v_sessions = [s for s in gs if s.variant == v.key]
-        v_best = _best(v_sessions, game)
-        v_ordered = sorted(v_sessions, key=lambda s: (s.played_at, s.id))
         stats["variant_stats"][v.key] = {
             "variant": v,
-            "attempts": len(v_sessions),
-            "darts_thrown": sum(s.darts_thrown for s in v_sessions),
-            "best": v_best,
-            "best_points": v_best.points if v_best else 0,
-            "best_secondary": v_best.secondary if v_best else 0,
-            "average": round(
-                sum(s.points for s in v_sessions) / len(v_sessions), 1
-            )
-            if v_sessions
-            else 0,
-            "average_secondary": round(
-                sum(s.secondary for s in v_sessions) / len(v_sessions), 1
-            )
-            if v_sessions
-            else 0.0,
-            "last_played": v_ordered[-1].played_at if v_ordered else None,
-            "series": [
-                (s.played_at, s.points, s.id) for s in v_ordered
-            ]
-            if include_series
-            else [],
+            **_game_summary(game, v_sessions, include_series=include_series),
         }
     return stats
 
@@ -376,7 +368,6 @@ def week_summary(
     week: int,
     sessions: list[AttemptFact],
     *,
-    today: date | None = None,
     matching_sessions: list[AttemptFact] | None = None,
 ) -> dict:
     game = game_for_cycle_week(cycle, week)
@@ -441,7 +432,7 @@ def _cycle_summary(
         by_week[session.week_index].append(session)
         by_game[session.game_slug].append(session)
     weeks = [
-        week_summary(cycle, w, challenge, today=today, matching_sessions=by_week.get(w, []))
+        week_summary(cycle, w, challenge, matching_sessions=by_week.get(w, []))
         for w in range(1, 25)
     ]
     program_score = _program_score(weeks)
@@ -449,12 +440,10 @@ def _cycle_summary(
         game_for_cycle_week(cycle, w).max_points or 0 for w in range(1, 25)
     )
     best_total = 0
-    cycle_games = _cycle_games(cycle)
-    for game in cycle_games:
+    for game in _cycle_games(cycle):
         gs = by_game.get(game.slug, [])
         best = _best(gs, game)
         best_total += best.points if best else 0
-    max_total = sum(game.max_points or 0 for game in cycle_games)
     end = cycle.end_date or cycle.scheduled_end
     return {
         "cycle": cycle,
@@ -467,8 +456,6 @@ def _cycle_summary(
         "program_pct": (program_score / program_max * 100) if program_max else 0,
         "program_max": program_max,
         "game_best_total": best_total,
-        "game_max_total": max_total,
-        "game_pct": (best_total / max_total * 100) if max_total else 0,
         "status": "current"
         if cycle.start_date <= today <= end
         else ("complete" if end < today else "upcoming"),
@@ -567,24 +554,12 @@ def build_snapshot(
     )
     active_summary = summary["weeks"][active_week - 1] if summary else None
     next_up = summary["weeks"][active_week] if summary and active_week < 24 else None
-    week_by_game = {
-        week["game"].slug: week["week"]
-        for week in (summary["weeks"] if summary else [])
-    }
-
     recent = sorted(sessions, key=lambda s: (s.played_at, s.id), reverse=True)[:8]
-
-    selectable = [
-        s
-        for s in cycle_summaries
-        if s["attempts"] or (active_cycle and s["cycle"].id == active_cycle.id)
-    ]
 
     return {
         "today": today,
         "sessions": sessions,
         "cycles": cycles,
-        "selectable_cycles": selectable,
         "cycle_summaries": cycle_summaries,
         "cycle": active_cycle,
         "summary": summary,
@@ -594,11 +569,9 @@ def build_snapshot(
         "program_pct": summary["program_pct"] if summary else 0,
         "program_max": summary["program_max"] if summary else 0,
         "cycle_game_best_total": summary["game_best_total"] if summary else 0,
-        "cycle_game_pct": summary["game_pct"] if summary else 0,
         "cycle_darts_thrown": summary["darts_thrown"] if summary else 0,
         "darts_thrown": sum(s.darts_thrown for s in sessions),
         "current_week": active_week,
-        "week_by_game": week_by_game,
         "active": active_summary,
         "next_up": next_up,
         "unlocked_today": unlocked,
