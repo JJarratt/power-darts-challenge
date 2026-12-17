@@ -216,6 +216,48 @@ def missed_weeks(cycle: ChallengeCycle, today: date | None = None) -> list[int]:
     ]
 
 
+def challenge_week_states(
+    user: User, cycle: ChallengeCycle, today: date | None = None
+) -> dict[int, dict]:
+    """Return the gate/lock state for every week of the active cycle.
+
+    One source of truth for the API, page routes and template tiles: phase
+    dates, skipped/missed weeks, today's weekly gate and the resulting lock.
+    """
+    today = today or user_today(user)
+    current = current_week(cycle, today)
+    current_phase_number = phase_for_week(current)
+    unlocked = weekly_unlocked(user, cycle, today)
+    skipped = set(cycle.skipped_weeks or [])
+    missed = set(missed_weeks(cycle, today)) - skipped
+    states: dict[int, dict] = {}
+    for week in range(1, WEEKS + 1):
+        phase_locked = phase_for_week(week) != current_phase_number
+        phase_message = (
+            phase_locked_message(cycle, week, today) if phase_locked else None
+        )
+        gate_locked = week != current and not unlocked
+        week_skipped = week in skipped
+        week_missed = week in missed
+        states[week] = {
+            "week": week,
+            "is_current": week == current,
+            "phase_locked": phase_locked,
+            "phase_message": phase_message,
+            "gate_locked": gate_locked,
+            "gate_message": (
+                "Play this week's challenge first to unlock the rest of today."
+                if gate_locked
+                else None
+            ),
+            "skipped": week_skipped,
+            "missed": week_missed,
+            "locked": week_skipped or week_missed or phase_locked or gate_locked,
+            "unlocked": unlocked,
+        }
+    return states
+
+
 def _auto_skip_stale_gaps(cycle: ChallengeCycle, today: date) -> list[int]:
     """Any unplayed week before the latest activity is permanently skipped."""
     if cycle.program_started_at is None:

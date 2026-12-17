@@ -60,6 +60,14 @@
     return document.getElementById(id);
   };
 
+  function makeButton(className, html) {
+    var button = document.createElement("button");
+    button.type = "button";
+    button.className = className;
+    button.innerHTML = html;
+    return button;
+  }
+
   function filled(value) {
     return value !== null && value !== undefined;
   }
@@ -306,10 +314,6 @@
       (function (dartIndex) {
         var value = current[dartIndex];
         var hasValue = filled(value);
-        var slot = document.createElement("button");
-        slot.type = "button";
-        slot.className = "dart-slot" + (hasValue ? " is-filled" : "");
-        slot.disabled = !hasValue || locked;
         var option = hasValue && !IS_CRICKET ? optionFor(value) : null;
         var text = hasValue
           ? IS_CRICKET
@@ -318,13 +322,16 @@
               ? option.short
               : "—"
           : "—";
-        slot.innerHTML =
+        var slot = makeButton(
+          "dart-slot" + (hasValue ? " is-filled" : ""),
           '<span class="slot-index">' +
-          (IS_CRICKET ? String(dartIndex + 1) : "D" + (dartIndex + 1)) +
-          '</span> <span class="slot-value">' +
-          text +
-          "</span>" +
-          (hasValue ? '<span class="sr-only">, clear dart</span>' : "");
+            (IS_CRICKET ? String(dartIndex + 1) : "D" + (dartIndex + 1)) +
+            '</span> <span class="slot-value">' +
+            text +
+            "</span>" +
+            (hasValue ? '<span class="sr-only">, clear dart</span>' : ""),
+        );
+        slot.disabled = !hasValue || locked;
         if (hasValue && !locked) {
           slot.addEventListener("click", function () {
             var darts = ensurePendingDarts();
@@ -375,24 +382,22 @@
     var locked = isBusted();
 
     config.choices.forEach(function (choice) {
-      var button = document.createElement("button");
-      button.type = "button";
-      button.className = "choice-btn";
+      var points = pointsFor(cursor, choice);
+      var name = config.choiceLabels[String(choice)] || String(choice);
+      var button = makeButton(
+        "choice-btn",
+        '<span class="choice-points ' +
+          (points < 0 ? "is-negative" : "") +
+          '">' +
+          (points === 0 ? "0 pts" : signed(points) + " pts") +
+          '</span><span class="choice-name">' +
+          name +
+          "</span>",
+      );
       button.dataset.value = String(choice);
       button.setAttribute("aria-pressed", String(active === choice));
       if (active === choice) button.classList.add("is-selected");
       button.disabled = locked;
-
-      var points = pointsFor(cursor, choice);
-      var name = config.choiceLabels[String(choice)] || String(choice);
-      button.innerHTML =
-        '<span class="choice-points ' +
-        (points < 0 ? "is-negative" : "") +
-        '">' +
-        (points === 0 ? "0 pts" : signed(points) + " pts") +
-        '</span><span class="choice-name">' +
-        name +
-        "</span>";
 
       button.addEventListener("click", function () {
         if (isBusted()) return;
@@ -427,20 +432,19 @@
     choices.className = "dart-choices";
 
     config.dartOptions.forEach(function (option) {
-      var button = document.createElement("button");
-      button.type = "button";
-      button.className = "dart-btn";
+      var button = makeButton(
+        "dart-btn",
+        '<span class="opt-long">' +
+          option.label +
+          '</span><span class="opt-short">' +
+          (option.short || option.label) +
+          "</span>",
+      );
       button.dataset.value = String(option.value);
       button.disabled = full || locked;
       if (lastFilled >= 0 && current[lastFilled] === option.value) {
         button.classList.add("is-selected");
       }
-      button.innerHTML =
-        '<span class="opt-long">' +
-        option.label +
-        '</span><span class="opt-short">' +
-        (option.short || option.label) +
-        "</span>";
       button.addEventListener("click", function () {
         var darts = ensurePendingDarts();
         for (var k = 0; k < 3; k += 1) {
@@ -498,9 +502,15 @@
       }
 
       var points = pointsFor(cursor, key.code);
-      var button = document.createElement("button");
-      button.type = "button";
-      button.className = "cricket-key" + (key.middle ? " is-middle" : "");
+      var button = makeButton(
+        "cricket-key" + (key.middle ? " is-middle" : ""),
+        '<span class="ck-label">' +
+          key.label +
+          '</span><span class="ck-points">' +
+          points +
+          scoreUnitSuffix(points) +
+          "</span>",
+      );
       button.disabled = full || locked;
       if (key.miss) {
         button.style.gridColumn = "1 / -1";
@@ -516,13 +526,6 @@
           ", fills the next dart" +
           (key.miss ? ", keyboard shortcut M" : ""),
       );
-      button.innerHTML =
-        '<span class="ck-label">' +
-        key.label +
-        '</span><span class="ck-points">' +
-        points +
-        scoreUnitSuffix(points) +
-        "</span>";
       button.addEventListener("click", function () {
         addCricketDart(key.code);
       });

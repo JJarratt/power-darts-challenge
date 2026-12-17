@@ -6,13 +6,11 @@ from flask import Blueprint, jsonify, request, url_for
 from flask_login import current_user, login_required
 
 from .cycles import (
+    challenge_week_states,
     current_week,
     ensure_cycle,
     game_for_cycle_week,
-    missed_weeks,
-    phase_locked_message,
     skip_missed,
-    weekly_unlocked,
 )
 from .extensions import db
 from .games import GAME_BY_SLUG, Game, validate_attempt
@@ -124,45 +122,41 @@ def save_session():
         )
 
     if mode == "challenge":
-        phase_message = phase_locked_message(cycle, week, today)
-        if phase_message:
+        state = challenge_week_states(current_user, cycle, today)[week]
+        current = current_week(cycle, today)
+        if state["phase_locked"]:
             return (
                 jsonify(
                     ok=False,
-                    error=phase_message,
-                    current_week=current_week(cycle, today),
+                    error=state["phase_message"],
+                    current_week=current,
                 ),
                 403,
             )
-        if week in (cycle.skipped_weeks or []):
+        if state["skipped"]:
             return (
                 jsonify(
                     ok=False,
                     error="That week was skipped.",
-                    current_week=current_week(cycle, today),
+                    current_week=current,
                 ),
                 403,
             )
-        if week in missed_weeks(cycle, today):
+        if state["missed"]:
             return (
                 jsonify(
                     ok=False,
                     error="Choose Skip or Resume for your missed weeks first.",
-                    current_week=current_week(cycle, today),
+                    current_week=current,
                 ),
                 403,
             )
-        if week != current_week(cycle, today) and not weekly_unlocked(
-            current_user, cycle, today
-        ):
+        if state["gate_locked"]:
             return (
                 jsonify(
                     ok=False,
-                    error=(
-                        "Play this week's challenge first to unlock the rest "
-                        "of today."
-                    ),
-                    current_week=current_week(cycle, today),
+                    error=state["gate_message"],
+                    current_week=current,
                 ),
                 403,
             )
