@@ -631,8 +631,8 @@ BONUS_GAMES: tuple[Game, ...] = (BOBS_27, CRICKET_COUNT_UP, BULLSEYE_COUNT_UP)
 ALL_GAMES: tuple[Game, ...] = GAMES + BONUS_GAMES
 GAME_BY_SLUG: dict[str, Game] = {g.slug: g for g in ALL_GAMES}
 
-# The weekly program is a 24-entry sequence of game slugs. Change this list to
-# change the program; cycles snapshot it so past weeks never move.
+# The weekly program repeats GAMES for the second phase. Cycles snapshot this
+# sequence so past weeks never move when the registry changes.
 PROGRAM_SEQUENCE: tuple[str, ...] = tuple(g.slug for g in GAMES) * 2
 
 TOTAL_MAX_POINTS: int = sum(g.max_points or 0 for g in GAMES)  # 4900

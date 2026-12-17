@@ -80,6 +80,7 @@ class ResetChallengeForm(FlaskForm):
 class DartSetForm(FlaskForm):
     name = StringField(
         "Dart set",
+        filters=[_strip],
         validators=[DataRequired(), Length(min=1, max=80)],
         render_kw={"placeholder": "Black Widows", "autocomplete": "off"},
     )

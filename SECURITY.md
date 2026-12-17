@@ -42,7 +42,9 @@ non-Docker processes, export variables into the shell first.
   before other pages or API calls work. API requests receive JSON `403`.
 - Invitations are one-time bearer links with a configurable 1-90 day expiry.
   Acceptance claims the token with an atomic conditional update. A targeted
-  invite's email is taken from the invite, not the submitted form.
+  invite's email is taken from the invite, not the submitted form. Generated
+  invite URLs use the public scheme/host only when trusted proxy headers are
+  enabled as described above; keep the backend private in that configuration.
 - The default Flask session cookie is signed, not encrypted. Do not store
   long-lived secrets in session/flash data. The admin reset flow flashes a
   short-lived temporary password once; the player must rotate it.
@@ -99,9 +101,10 @@ non-Docker processes, export variables into the shell first.
 - Invite tokens appear in URLs and may be captured by reverse-proxy/access logs
   or browser history. They are one-time and expire, but logs should still be
   protected.
-- The Docker image runs as a non-root user (uid 10001). Bind port 8000 to
-  localhost/private networking when a reverse proxy is used, and firewall it
-  from untrusted networks.
+- The Docker image runs as a non-root user (uid 10001). Compose binds port
+  8000 to host loopback by default. When a reverse proxy is used, keep the
+  backend on localhost/private networking and firewall it from untrusted
+  networks.
 - The service worker caches static assets and an offline page only; it does not
   intercept `/api/` or cache scores.
 - `/healthz` is public and reports only database availability. Debug mode must

@@ -23,7 +23,6 @@ from .games import (
     GAMES,
     GAME_BY_SLUG,
     PROGRAM_MAX_POINTS,
-    PROGRAM_SEQUENCE,
     TOTAL_MAX_POINTS,
     WEEKS,
 )
@@ -222,15 +221,12 @@ def _register_auth_guard(app: Flask) -> None:
 def _register_context(app: Flask) -> None:
     @app.context_processor
     def inject_globals():
-        from .models import utcnow
-
         if current_user.is_authenticated:
             current_theme = resolve_theme(current_user.theme)
         else:
             current_theme = resolve_theme(None)
 
         return {
-            "now": utcnow(),
             "current_theme": current_theme,
             "themes": THEMES,
             "APP_NAME": app.config["APP_NAME"],
@@ -238,7 +234,6 @@ def _register_context(app: Flask) -> None:
             "GAMES": GAMES,
             "BONUS_GAMES": BONUS_GAMES,
             "GAME_BY_SLUG": GAME_BY_SLUG,
-            "PROGRAM_SEQUENCE": PROGRAM_SEQUENCE,
             "WEEKS": WEEKS,
             "TOTAL_MAX_POINTS": TOTAL_MAX_POINTS,
             "PROGRAM_MAX_POINTS": PROGRAM_MAX_POINTS,
@@ -285,7 +280,13 @@ def _register_cli(app: Flask) -> None:
 
     @app.cli.command("create-admin")
     @click.argument("email")
-    @click.argument("password")
+    @click.option(
+        "--password",
+        prompt=True,
+        confirmation_prompt=True,
+        hide_input=True,
+        default=None,
+    )
     @click.option("--username", default=None)
     def create_admin(email: str, password: str, username: str | None):
         """Create an admin user (or reset an existing user's password)."""

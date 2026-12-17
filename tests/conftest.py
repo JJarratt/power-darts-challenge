@@ -8,25 +8,6 @@ from app import create_app
 from app.config import Config
 
 
-@pytest.fixture(autouse=True)
-def _reset_login_throttle(request):
-    """Keep the database-backed login throttle independent between tests."""
-    if "app" not in request.fixturenames:
-        yield
-        return
-    from app.extensions import db
-    from app.models import LoginAttempt
-
-    application = request.getfixturevalue("app")
-    with application.app_context():
-        LoginAttempt.query.delete()
-        db.session.commit()
-    yield
-    with application.app_context():
-        LoginAttempt.query.delete()
-        db.session.commit()
-
-
 class TestConfig(Config):
     TESTING = True
     SECRET_KEY = "test-secret-key"

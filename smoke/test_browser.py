@@ -49,12 +49,12 @@ def _server_env(database: Path) -> dict[str, str]:
     return env
 
 
-@pytest.fixture(scope="session")
-def smoke_database(tmp_path_factory):
-    return tmp_path_factory.mktemp("smoke") / "smoke.db"
+@pytest.fixture
+def smoke_database(tmp_path):
+    return tmp_path / "smoke.db"
 
 
-@pytest.fixture(scope="session")
+@pytest.fixture
 def base_url(smoke_database):
     database = smoke_database
     env = _server_env(database)
@@ -63,6 +63,7 @@ def base_url(smoke_database):
         [
             "create-admin",
             EMAIL,
+            "--password",
             PASSWORD,
             "--username",
             "smoke",
@@ -487,15 +488,36 @@ def _put_cycle_in_gap(database: Path, weeks_back: int) -> None:
     today = date.today()
     start = today - timedelta(days=today.weekday(), weeks=weeks_back)
     with sqlite3.connect(database, timeout=10) as connection:
+        user_id, cycle_id = connection.execute(
+            "SELECT users.id, challenge_cycles.id "
+            "FROM users JOIN challenge_cycles ON challenge_cycles.user_id = users.id "
+            "ORDER BY challenge_cycles.number DESC LIMIT 1"
+        ).fetchone()
         connection.execute(
             "UPDATE challenge_cycles SET start_date = ?, "
             "program_started_at = ?, week_dates = NULL, skipped_weeks = '[]'",
             (start.isoformat(), start.isoformat()),
         )
-        connection.execute(
+        cursor = connection.execute(
             "UPDATE play_sessions SET played_at = ? WHERE mode = 'challenge'",
             (start.isoformat(),),
         )
+        if cursor.rowcount == 0:
+            connection.execute(
+                "INSERT INTO play_sessions ("
+                "user_id, cycle_id, week_index, game_slug, mode, variant, "
+                "dart_set_name, played_at, points, secondary, ended_reason, "
+                "visits, darts_thrown, created_at"
+                ") VALUES (?, ?, 1, 'double-trouble', 'challenge', '', '', ?, "
+                "0, 0, 'complete', ?, 60, ?)",
+                (
+                    user_id,
+                    cycle_id,
+                    start.isoformat(),
+                    "[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]",
+                    start.isoformat(),
+                ),
+            )
 
 
 def test_missed_week_prompt_can_resume_or_skip(page, base_url, smoke_database):

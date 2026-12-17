@@ -74,7 +74,7 @@ def _safe_next(target: str | None) -> str | None:
     slash and still leave the site, so backslashes and control characters are
     rejected outright. Encoded variants are checked after decoding.
     """
-    if not target or not target.startswith("/"):
+    if not target or not target.startswith("/") or target.startswith("//"):
         return None
     if "\\" in target or any(ord(char) < 32 or ord(char) == 127 for char in target):
         return None
@@ -223,7 +223,6 @@ def accept_invite(token: str):
             user = User(email=email, username=username)
             user.set_password(form.password.data)
             db.session.add(user)
-            invite.used_at = now
             try:
                 db.session.flush()
                 ensure_cycle(user)
@@ -373,22 +372,13 @@ def edit_dart_set(set_id: int):
         flash("Dart set not found.", "error")
         return _account_redirect()
 
-    name = (request.form.get("name") or "").strip()
-    weight_raw = (request.form.get("weight_grams") or "").strip()
-    if not name or len(name) > 80:
-        flash("Give the dart set a name of up to 80 characters.", "error")
+    form = DartSetForm()
+    if not form.validate_on_submit():
+        _flash_form_errors(form)
         return _account_redirect()
 
-    weight = None
-    if weight_raw:
-        try:
-            weight = float(weight_raw)
-        except ValueError:
-            flash("Weight must be a number between 1 and 48 grams.", "error")
-            return _account_redirect()
-        if not 1 <= weight <= 48:
-            flash("Weight must be between 1 and 48 grams.", "error")
-            return _account_redirect()
+    name = form.name.data.strip()
+    weight = form.weight_grams.data
 
     clash = DartSet.query.filter(
         DartSet.user_id == current_user.id,

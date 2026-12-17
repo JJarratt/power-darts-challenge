@@ -57,7 +57,7 @@ class User(UserMixin, db.Model):
     must_change_password = db.Column(db.Boolean, default=False, nullable=False)
     dart_sets_enabled = db.Column(db.Boolean, default=False, nullable=False)
     theme = db.Column(db.String(20), default="dracula", nullable=False)
-    timezone_name = db.Column(
+    timezone = db.Column(
         "timezone", db.String(64), default="UTC", nullable=False
     )
     outchart_routes = db.Column(db.JSON, default=dict, nullable=False)
@@ -101,14 +101,6 @@ class User(UserMixin, db.Model):
 
     def check_password(self, password: str) -> bool:
         return check_password_hash(self.password_hash, password)
-
-    @property
-    def timezone(self) -> str:
-        return self.timezone_name or "UTC"
-
-    @timezone.setter
-    def timezone(self, value: str) -> None:
-        self.timezone_name = value
 
     def cycle_on(self, day: date | None = None) -> "ChallengeCycle | None":
         """The cycle covering a date; latest start wins if ranges overlap."""

@@ -32,27 +32,30 @@ def _integer(value, field: str) -> int:
     raise ValueError(f"{field} must be a whole number")
 
 
-def _previous_best(user_id: int, game: Game, variant: str) -> PlaySession | None:
-    query = PlaySession.query.filter(
+def _previous_best(
+    user_id: int, game: Game, variant: str
+) -> tuple[int, int] | None:
+    query = db.session.query(PlaySession.points, PlaySession.secondary).filter(
         PlaySession.user_id == user_id,
         PlaySession.game_slug == game.slug,
         PlaySession.mode.in_(("challenge", "bonus")),
     )
     if game.has_variants:
         query = query.filter_by(variant=variant)
-    return query.order_by(
+    row = query.order_by(
         PlaySession.points.desc(),
         PlaySession.secondary.desc(),
         PlaySession.id.asc(),
     ).first()
+    return (row[0], row[1]) if row is not None else None
 
 
-def _is_better(points: int, secondary: int, previous: PlaySession | None) -> bool:
+def _is_better(
+    points: int, secondary: int, previous: tuple[int, int] | None
+) -> bool:
     if previous is None:
         return True
-    candidate = (points, secondary)
-    incumbent = (previous.points, previous.secondary)
-    return candidate > incumbent
+    return (points, secondary) > previous
 
 
 @bp.post("/sessions")
@@ -174,8 +177,7 @@ def save_session():
     # Saved attempts are immutable, so the previous best always comes from
     # earlier rows and this attempt is compared against it as a new PB.
     previous = _previous_best(current_user.id, game, variant)
-    previous_points = previous.points if previous else None
-    previous_secondary = previous.secondary if previous else None
+    previous_points, previous_secondary = previous or (None, None)
     is_pb = _is_better(score.points, score.secondary, previous)
 
     dart_set = None

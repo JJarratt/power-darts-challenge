@@ -5,7 +5,6 @@ from __future__ import annotations
 from datetime import date, timedelta
 
 from sqlalchemy import func
-from sqlalchemy.orm.attributes import flag_modified
 
 from .extensions import db
 from .games import GAME_BY_SLUG, PROGRAM_SEQUENCE, WEEKS, Game, phase_for_week
@@ -59,7 +58,7 @@ def ensure_cycle(user: User, today: date | None = None) -> ChallengeCycle:
         if cycle.program_started_at is None:
             cycle.program_started_at = (
                 db.session.query(func.min(PlaySession.played_at))
-                .filter_by(cycle_id=cycle.id, mode="challenge")
+                .filter_by(user_id=user.id, cycle_id=cycle.id, mode="challenge")
                 .scalar()
             )
         started = cycle.program_started_at is not None
@@ -165,30 +164,13 @@ def weekly_unlocked(
     )
 
 
-def gate_status(
-    user: User, cycle: ChallengeCycle, today: date | None = None
-) -> dict:
-    """Describe today's challenge gate for the template layer."""
-    today = today or user_today(user)
-    week = current_week(cycle, today)
-    unlocked = weekly_unlocked(user, cycle, today)
-    game = game_for_cycle_week(cycle, week)
-    return {
-        "week": week,
-        "game": game,
-        "unlocked": unlocked,
-        "week_start": cycle.week_start(week),
-        "week_end": cycle.week_end(week),
-    }
-
-
 def played_calendar_weeks(cycle: ChallengeCycle) -> set[int]:
     """Week numbers with at least one saved challenge attempt in that week."""
     starts = [cycle.week_start(week) for week in range(1, WEEKS + 1)]
     ends = [start + timedelta(days=6) for start in starts]
     weeks: set[int] = set()
     played_dates = db.session.query(PlaySession.played_at).filter_by(
-        cycle_id=cycle.id, mode="challenge"
+        user_id=cycle.user_id, cycle_id=cycle.id, mode="challenge"
     )
     for (played_at,) in played_dates:
         for index, (start, end) in enumerate(zip(starts, ends), start=1):
@@ -275,7 +257,6 @@ def _auto_skip_stale_gaps(cycle: ChallengeCycle, today: date) -> list[int]:
     ]
     if stale:
         cycle.skipped_weeks = sorted(skipped | set(stale))
-        flag_modified(cycle, "skipped_weeks")
     return stale
 
 
@@ -284,7 +265,6 @@ def skip_missed(cycle: ChallengeCycle, today: date | None = None) -> list[int]:
     missed = missed_weeks(cycle, today)
     if missed:
         cycle.skipped_weeks = sorted(set(cycle.skipped_weeks or []) | set(missed))
-        flag_modified(cycle, "skipped_weeks")
     return missed
 
 
@@ -308,22 +288,14 @@ def resume_missed(cycle: ChallengeCycle, today: date | None = None) -> int | Non
     cycle.skipped_weeks = [
         week for week in (cycle.skipped_weeks or []) if week < first
     ]
-    flag_modified(cycle, "week_dates")
-    flag_modified(cycle, "skipped_weeks")
     return first
 
 
-def gap_info(cycle: ChallengeCycle, today: date | None = None) -> dict | None:
-    missed = missed_weeks(cycle, today)
-    if not missed:
-        return None
-    return {
-        "weeks": missed,
-        "first": missed[0],
-        "last": missed[-1],
-        "start_date": cycle.week_start(missed[0]),
-        "end_date": cycle.week_end(missed[-1]),
-    }
+def _cycle_has_sessions(cycle: ChallengeCycle) -> bool:
+    return (
+        db.session.query(PlaySession.id).filter_by(cycle_id=cycle.id).first()
+        is not None
+    )
 
 
 def _reuse_empty_cycle(cycle: ChallengeCycle, start: date) -> ChallengeCycle:
@@ -365,11 +337,11 @@ def reset_cycle(
     scheduled = [
         c for c in user.cycles if c.start_date > today and c.id != current.id
     ]
-    if current.start_date > today and current.sessions:
+    if current.start_date > today and _cycle_has_sessions(current):
         raise ValueError(
             "A scheduled challenge already has attempts and cannot be replaced."
         )
-    if any(c.sessions for c in scheduled):
+    if any(_cycle_has_sessions(c) for c in scheduled):
         raise ValueError(
             "A scheduled challenge already has attempts and cannot be replaced."
         )
@@ -382,7 +354,7 @@ def reset_cycle(
         _reuse_empty_cycle(current, start)
         return current
 
-    if not current.sessions and start <= today:
+    if not _cycle_has_sessions(current) and start <= today:
         _reuse_empty_cycle(current, start)
         return current
 
