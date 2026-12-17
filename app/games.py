@@ -8,16 +8,6 @@ The registry is intentionally generic. A future game can declare a different
 number of visits, a different number of darts per visit, a starting score,
 variants, or a custom scoring strategy without changing the database schema
 or the play/history/progress templates.
-
-Data shapes accepted by ``validate_attempt``:
-
-* ``entry="count"`` games store one integer choice per visit (from ``choices``),
-  mapped to points/secondary either globally (``points``/``secondary``) or per
-  visit index (``points_by_visit``/``secondary_by_visit``).
-* ``entry="darts"`` games store one list of per-dart values per visit (from
-  ``dart_options``); the list length is always ``darts_per_visit`` (three).
-* Attempts are immutable once saved. The server always rescores from raw input
-  before persistence; the browser's arithmetic is only live feedback.
 """
 
 from __future__ import annotations
@@ -25,8 +15,6 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Mapping, Sequence
 
-# Program shape shared by calendar logic, templates and stats. A cycle is two
-# 12-week phases; regular games use 20 visits of three darts (60 darts).
 WEEKS = 24
 VISITS_PER_SESSION = 20
 PHASE_WEEKS = 12
@@ -34,12 +22,7 @@ PHASE_WEEKS = 12
 
 @dataclass(frozen=True)
 class Variant:
-    """A playable mode of a game (for example Classic / Negative).
-
-    ``key`` is the value persisted in ``PlaySession.variant`` and the first
-    variant listed on a game is its default; ``label``/``description`` are
-    presentation-only and serialized into the score-pad config.
-    """
+    """A playable mode of a game (for example Classic / Negative)."""
 
     key: str
     label: str
@@ -48,16 +31,7 @@ class Variant:
 
 @dataclass(frozen=True)
 class AttemptScore:
-    """The official result of one attempt.
-
-    ``points`` is the primary score (game maximum/ranking). ``secondary`` is
-    the game-specific auxiliary tally (for example doubles hit, outs made or
-    bulls) used for breakdowns and tie-breaking PBs. ``complete`` means the
-    attempt satisfies the game's finishing rule; ``ended_reason`` is a short
-    machine-readable tag (``complete``, ``bust`` or ``partial``) persisted for
-    history/debugging. A classic Bob's 27 bust is complete *and* ended by
-    ``bust``, so the two fields are not redundant.
-    """
+    """The official result of one attempt."""
 
     points: int
     secondary: int
@@ -67,14 +41,6 @@ class AttemptScore:
 
 @dataclass(frozen=True)
 class Game:
-    """Immutable definition of one score-pad game.
-
-    All behaviour for a game variant/version is described declaratively where
-    possible so routes, stats and templates remain generic. ``config()`` is the
-    contract with ``app/static/js/play.js``; keep its camelCase keys in sync
-    with the client.
-    """
-
     # -- identity ---------------------------------------------------------
     slug: str
     name: str
@@ -89,22 +55,13 @@ class Game:
     category: str = ""
 
     # -- input ------------------------------------------------------------
-    # Count-entry games: legal integer choices, display labels, and maps from
-    # choice -> primary points / secondary tally. Per-visit variants override
-    # the global maps when ``points_by_visit``/``secondary_by_visit`` are set.
     choices: tuple[int, ...] = ()
     choice_labels: Mapping[int, str] = field(default_factory=dict)
     points: Mapping[int, int] = field(default_factory=dict)
     secondary: Mapping[int, int] = field(default_factory=dict)
-    # Dart-entry games: each option is {"value": score, "label": long,
-    # "short": pad label}; the pad sends one selected value per dart.
     dart_options: tuple[Mapping[str, object], ...] = ()
-    # Bonus awarded when every dart in a visit equals ``bonus_dart_value``
-    # (for example three T19s = 171, three T20s = 180, three bulls).
     bonus_points: int = 0
     bonus_dart_value: int = 0
-    # Optional per-visit target labels (cycling if shorter than ``visits``);
-    # used for display and by Double Trouble's per-double hit-rate stats.
     visit_targets: tuple[str, ...] = ()
     visit_label: str = ""
     visit_noun: str = "Visit"
@@ -122,10 +79,6 @@ class Game:
     darts_by_value: Mapping[int, int] = field(default_factory=dict)
 
     # -- scoring ----------------------------------------------------------
-    # Dispatch key used by score_attempt(): standard (default count/dart
-    # rules), bobs27, cricket, or bullseye. ``start_points`` is only used by
-    # Bob's 27; per-visit maps are indexed modulo their length. ``score_unit``
-    # is the visible suffix ("points" or "marks") in the pad/stats UI.
     scoring: str = "standard"  # "standard" | "bobs27" | "cricket" | "bullseye"
     start_points: int = 0
     points_by_visit: tuple[Mapping[int, int], ...] = ()
@@ -136,7 +89,6 @@ class Game:
     # -- helpers ---------------------------------------------------------
     @property
     def is_darts(self) -> bool:
-        """True for dart-by-dart entries (each visit is a 3-item list)."""
         return self.entry == "darts"
 
     def darts_for_visit(self, raw: object) -> int:
@@ -156,7 +108,6 @@ class Game:
 
     @property
     def is_bonus(self) -> bool:
-        """Bonus games are open practice and are not part of program scoring."""
         return self.kind == "bonus"
 
     @property
@@ -165,15 +116,10 @@ class Game:
 
     @property
     def default_variant(self) -> str:
-        """Key of the first declared variant, or "" for variant-less games."""
         return self.variants[0].key if self.variants else ""
 
     def target_for_visit(self, index: int) -> str:
-        """Human label for a 0-based visit index.
-
-        Targets cycle if fewer labels than visits are supplied; single-target
-        games use ``visit_label`` and fall back to the tagline as a last resort.
-        """
+        """Human label for a 0-based visit index."""
         if self.visit_targets:
             return self.visit_targets[index % len(self.visit_targets)]
         if self.visit_label:
@@ -181,13 +127,11 @@ class Game:
         return self.tagline
 
     def points_for_visit(self, index: int, value: int) -> int:
-        """Primary points for one choice, honouring per-visit scoring maps."""
         if self.points_by_visit:
             return self.points_by_visit[index % len(self.points_by_visit)].get(value, 0)
         return self.points.get(value, 0)
 
     def secondary_for_visit(self, index: int, value: int) -> int:
-        """Secondary tally for one choice, honouring per-visit maps."""
         if self.secondary_by_visit:
             return self.secondary_by_visit[index % len(self.secondary_by_visit)].get(
                 value, 0
@@ -195,15 +139,7 @@ class Game:
         return self.secondary.get(value, 0)
 
     def config(self) -> dict:
-        """JSON-friendly payload consumed by the score pad.
-
-        Keys are intentionally camelCase to match the browser JS. Maps with
-        integer keys become JSON object keys (strings); per-visit arrays are
-        only synthesized when the definition actually varies by visit because
-        the pad otherwise falls back to the global ``points``/``secondary``
-        maps. Open-ended games need only one target entry since the pad grows
-        rounds dynamically from it.
-        """
+        """JSON-friendly payload consumed by the score pad."""
         # The pad falls back to ``points``/``secondary`` when a game has no
         # per-visit maps, so only synthesise the larger per-visit arrays when
         # the definition actually varies by visit. Open-ended games only need
@@ -257,11 +193,6 @@ class Game:
 # ---------------------------------------------------------------------------
 # The twelve weekly challenge games
 # ---------------------------------------------------------------------------
-# Games 1-9 use count entry: one choice per visit selected on the pad mapped
-# through ``choices``/``points``/``secondary``. Games 10-12 use dart entry with
-# one three-dart list per visit and score via ``dart_options`` plus the
-# all-bonus-darts bonus. ``max_points`` is the perfect score shown in progress
-# rings and used to scale challenge charts; ``max_secondary`` is display only.
 
 DOUBLE_TROUBLE = Game(
     slug="double-trouble",
@@ -273,8 +204,6 @@ DOUBLE_TROUBLE = Game(
     entry="count",
     category="Doubles",
     tagline="Three darts at every double, D1 through D20.",
-    # Visits correspond one-to-one with visit_targets; choice 0-3 is the number
-    # of doubles hit, worth 5 points and 1 secondary hit each.
     rules=(
         "Throw three darts at each double in turn: three at double one, three at "
         "double two, and so on through to double top. Score five points for every "
@@ -297,8 +226,6 @@ SWEET_16 = Game(
     entry="count",
     category="Checkouts",
     tagline="Twenty visits to finish 32 on a double.",
-    # Single-target checkout game: each choice is how many of the visit's
-    # three darts finished 32 (0-3), five points per out.
     visit_label="32",
     rules=(
         "You have 20 visits to the oche needing 32, which you have to finish in "
@@ -322,8 +249,6 @@ TOPS_AND_TENS = Game(
     entry="count",
     category="Checkouts",
     tagline="Finish 40 using only D20, D10 or D5.",
-    # Same 0-3 outcomes as Sweet 16, but restricted in the rules to three
-    # specific double beds; the pad only needs the count of successful outs.
     visit_label="40",
     rules=(
         "Twenty visits to finish 40 in three darts or fewer, only on double top, "
@@ -346,9 +271,6 @@ TWO_DART_COMBINATIONS = Game(
     entry="count",
     category="Checkouts",
     tagline="Three darts at each finish from 41 to 60.",
-    # A two-dart finish ends the visit after two darts, so darts_by_value makes
-    # the darts-thrown aggregate reflect what was actually thrown. Both a
-    # two- and three-dart out score 15 points and count as one out.
     rules=(
         "You have just three darts at each finish from 41 to 60, which you must "
         "finish on a double with any combination you wish. Receive 15 points for "
@@ -372,8 +294,6 @@ AROUND_THE_COMPASS = Game(
     entry="count",
     category="Checkouts",
     tagline="Twenty visits to finish 24, always on a double.",
-    # Choice 3 scores 25 (three finishes = 15 plus the 10-point all-double-12s
-    # bonus), so it cannot be derived as choice * 5 like the simpler games.
     visit_label="24",
     rules=(
         "You have 20 visits to finish 24 using any combination but always "
@@ -397,8 +317,6 @@ TONS_UP = Game(
     entry="count",
     category="Checkouts",
     tagline="Finish 100 on a double, as often as you can.",
-    # Two-dart finishes (choice 2) earn 20 points including the bonus; three-
-    # dart finishes earn 10. Only two-dart finishes use two darts thrown.
     visit_label="100",
     rules=(
         "Twenty visits: your task is to finish 100 on a double using any "
@@ -424,7 +342,6 @@ ROUTE_64 = Game(
     entry="count",
     category="Checkouts",
     tagline="Twenty visits to finish 64 in three darts.",
-    # Same scoring shape as Tons Up: out in 2 = 20 points, out in 3 = 10.
     visit_label="64",
     rules=(
         "You have 20 visits to the oche needing 64, which you have to finish in "
@@ -449,7 +366,6 @@ EIGHTY_THREW = Game(
     entry="count",
     category="Checkouts",
     tagline="Finish 82 in two or three darts.",
-    # Same scoring shape as Tons Up: out in 2 = 20 points, out in 3 = 10.
     visit_label="82",
     rules=(
         "You have 20 visits to the oche needing 82, one of the most popular "
@@ -475,8 +391,6 @@ SHANGHAI_NIGHTS = Game(
     entry="count",
     category="Checkouts",
     tagline="Twenty visits to finish 120.",
-    # Choice 1 is a standard Shanghai finish (10 pts), choice 2 is three double
-    # tops including the 10-point bonus (20 pts); both count as one out.
     visit_label="120",
     rules=(
         "You have 20 visits and your task is to finish 120 as many times as "
@@ -500,8 +414,6 @@ SWITCH_HITTER = Game(
     entry="darts",
     category="Trebles",
     tagline="Sixty darts at treble 19.",
-    # Dart options score 0 miss / 2 single 19 / 5 treble 19 per dart; three
-    # trebles in one visit add bonus_points=10 (a 171) on top of 3*5.
     visit_label="T19",
     rules=(
         "You have 60 darts at treble 19. Receive five points per treble 19, two "
@@ -528,8 +440,6 @@ BULLY_BULLY = Game(
     entry="darts",
     category="Bull",
     tagline="Sixty darts at the bullseye.",
-    # 2 points outer bull (25), 5 points inner bull; three bulls earn the
-    # 10-point bonus and secondary counts only inner-bull darts.
     visit_label="Bull",
     rules=(
         "Throw 60 darts at the bullseye. Earn five points for every bull and two "
@@ -555,8 +465,6 @@ TREBLES_FOR_SHOW = Game(
     entry="darts",
     category="Trebles",
     tagline="Sixty darts at treble 20.",
-    # 2 points single 20, 5 points treble 20; three trebles add the 15-point
-    # 180 bonus for a 30-point visit.
     visit_label="T20",
     rules=(
         "You have 60 darts at treble 20. Receive five points per treble 20, two "
@@ -573,7 +481,6 @@ TREBLES_FOR_SHOW = Game(
     bonus_dart_value=5,
 )
 
-# Registry order is the weekly program order and the order shown on cards.
 GAMES: tuple[Game, ...] = (
     DOUBLE_TROUBLE,
     SWEET_16,
@@ -591,11 +498,6 @@ GAMES: tuple[Game, ...] = (
 
 
 def _bobs27_definition() -> Game:
-    # Bob's 27: 21 visits, one per double D1-D20 plus the bull. ``value`` is
-    # the target's point value; choice 0 means all three darts missed (subtract
-    # value), choice n>0 adds value * n. Secondary only counts hits in the 20
-    # double rounds (the bull round gets a zero map) so checkout percentages
-    # exclude bull hits.
     values = [2 * n for n in range(1, 21)] + [50]
     targets = tuple(f"D{n}" for n in range(1, 21)) + ("Bull",)
     points_by_visit = tuple(
@@ -645,8 +547,6 @@ def _cricket_count_up_definition() -> Game:
     # Darts are stored as multiplier codes: 0 miss, 1 single, 2 double, 3
     # treble. The bull has no treble, so only 1 (25) and 2 (50) are valid there.
     # Scoring is in marks: single 1, double 2, treble 3 (bull: B=1, D=2).
-    # Each round targets one number; points_by_visit provides the allowed code
-    # set per round (the last entry omits treble for the bull).
     points_by_visit = tuple(
         {0: 0, 1: 1, 2: 2, 3: 3} for _ in range(6)
     ) + ({0: 0, 1: 1, 2: 2},)
@@ -693,10 +593,7 @@ def _bullseye_count_up_definition() -> Game:
     # Darts score face value: 0 miss, 25 outer bull, 50 bullseye. The attempt
     # keeps going while a round contains at least one scoring dart and ends on
     # the first round where all three miss. ``visits`` only sizes the initial
-    # config payload; the client and scorer both grow beyond it. There is no
-    # max score: difficulty is around how many scoring rounds are strung
-    # together, and the max_points=None tells charts/stats not to cap. The 200
-    # value is a generous initial pad window, not a gameplay limit.
+    # config payload; the client and scorer both grow beyond it.
     return Game(
         slug="bullseye-count-up",
         name="Bullseye Count Up",
@@ -730,8 +627,6 @@ def _bullseye_count_up_definition() -> Game:
 
 BULLSEYE_COUNT_UP = _bullseye_count_up_definition()
 
-# Bonus games are standalone practice modes; they never count towards the
-# weekly program or 24-week cycle score. ALL_GAMES powers all-time stats/UI.
 BONUS_GAMES: tuple[Game, ...] = (BOBS_27, CRICKET_COUNT_UP, BULLSEYE_COUNT_UP)
 ALL_GAMES: tuple[Game, ...] = GAMES + BONUS_GAMES
 GAME_BY_SLUG: dict[str, Game] = {g.slug: g for g in ALL_GAMES}
@@ -740,9 +635,6 @@ GAME_BY_SLUG: dict[str, Game] = {g.slug: g for g in ALL_GAMES}
 # change the program; cycles snapshot it so past weeks never move.
 PROGRAM_SEQUENCE: tuple[str, ...] = tuple(g.slug for g in GAMES) * 2
 
-# Sum of all 12 challenge-game perfect scores; used as the all-time progress
-# denominator. Games with max_points=None (open-ended bonuses) are excluded
-# because they are not in GAMES anyway.
 TOTAL_MAX_POINTS: int = sum(g.max_points or 0 for g in GAMES)  # 4900
 
 
@@ -753,8 +645,6 @@ def phase_for_week(week: int) -> int:
     return 1 if week <= PHASE_WEEKS else 2
 
 
-# A cycle replays PROGRAM_SEQUENCE twice, so its perfect score is double the
-# all-time game total (9,800).
 PROGRAM_MAX_POINTS: int = sum(
     GAME_BY_SLUG[slug].max_points or 0 for slug in PROGRAM_SEQUENCE
 )  # 9800
@@ -766,12 +656,6 @@ PROGRAM_MAX_POINTS: int = sum(
 
 
 def _as_int(value: object, field_name: str) -> int:
-    """Strict integer coercion for attempt input.
-
-    JSON clients normally send ints, but form tests/legacy payloads may send
-    numeric strings. Reject booleans (``bool`` subclasses ``int``), floats
-    and blanks so ``True`` cannot silently become 1 and ``2.5`` cannot truncate.
-    """
     if isinstance(value, bool):
         raise ValueError(f"{field_name} must be a number")
     if isinstance(value, int):
@@ -793,15 +677,11 @@ def normalize_visit(game: Game, raw: object, index: int = 0) -> int | list[int]:
     (Cricket Count Up) can validate against that round's allowed values.
     """
     if game.is_darts:
-        # Every dart visit is a fixed-length list; missing/extra darts would
-        # change the scoring/denominator semantics, so reject early.
         if not isinstance(raw, (list, tuple)) or len(raw) != game.darts_per_visit:
             raise ValueError(
                 f"each visit needs exactly {game.darts_per_visit} darts"
             )
         if game.scoring == "cricket" and game.points_by_visit:
-            # Cricket's allowed dart codes change per round (bull has no treble),
-            # and the per-round maps are also the scoring maps.
             allowed = set(game.points_by_visit[index % len(game.points_by_visit)])
         else:
             allowed = {int(o["value"]) for o in game.dart_options}
@@ -818,7 +698,6 @@ def normalize_visit(game: Game, raw: object, index: int = 0) -> int | list[int]:
 
 
 def _normalize_variant(game: Game, variant: str | None) -> str:
-    """Validate a variant key, defaulting blank input to the first variant."""
     if not game.variants:
         if variant and variant.strip():
             raise ValueError(f"{game.name} does not have variants")
@@ -837,15 +716,7 @@ def score_attempt(
     *,
     require_complete: bool = True,
 ) -> AttemptScore:
-    """Score whole attempt from raw visit inputs.
-
-    Validation and scoring happen in one server-side pass so stored attempts
-    can never contain inputs the scorer would reject. Fixed-length games reject
-    extra visits up front; open-ended games (Bullseye Count Up) end naturally
-    on a busting round and are checked by their specialist scorer. Returns an
-    ``AttemptScore`` and raises ``ValueError`` for invalid/incomplete attempts
-    when ``require_complete`` is true (the API turns that into HTTP 400).
-    """
+    """Score whole attempt from raw visit inputs."""
     if not game.open_ended and len(visits) > game.visits:
         raise ValueError(f"an attempt has at most {game.visits} visits")
     normalized: list[int | list[int]] = [
@@ -863,20 +734,15 @@ def score_attempt(
     points = 0
     secondary = 0
     if not game.is_darts:
-        # Count-entry standard games: sum the pre-declared choice maps per visit.
         for index, value in enumerate(normalized):
             points += game.points_for_visit(index, int(value))  # type: ignore[arg-type]
             secondary += game.secondary_for_visit(index, int(value))  # type: ignore[arg-type]
 
-    # Fixed-length count games need every visit; dart games are checked below
-    # using the same ``visits`` count (60 darts = 20 visits for game 10-12,
-    # except open-ended games which use their own scorer).
     complete = len(normalized) == game.visits
     if require_complete and not complete:
         raise ValueError(f"an attempt needs {game.visits} visits")
 
-    # Dart games add the option point values plus a visit bonus when every
-    # dart equals the bonus value; secondary counts bonus-value hits.
+    # Dart games add a bonus for a visit made entirely of the bonus value.
     if game.is_darts:
         points = 0
         secondary = 0
@@ -900,7 +766,6 @@ def _score_cricket(
     visits: Sequence[object],
     require_complete: bool,
 ) -> AttemptScore:
-    """Score Cricket Count Up marks; only darts in the active round count."""
     points = 0
     secondary = 0
     for index, raw in enumerate(visits):
@@ -928,16 +793,6 @@ def _score_bobs27(
     variant: str,
     require_complete: bool,
 ) -> AttemptScore:
-    """Score Bob's 27 with distinct Classic (bust at <=0) and Negative rules.
-
-    Each visit's signed points already encode hits/misses for that target.
-    Classic stops immediately when the running total reaches zero or below,
-    even mid-attempt, and extra submitted visits after the bust are rejected
-    (the pad truncates the attempt). Negative always plays all 21 rounds and
-    can finish below zero. Both variants require either a bust or all 21 rounds
-    when ``require_complete`` is true; a Classic bust on round 21 is complete
-    with ``ended_reason="bust"`` rather than "complete".
-    """
     total = game.start_points
     secondary = 0
     busted = False
@@ -946,8 +801,6 @@ def _score_bobs27(
         value = int(raw)  # type: ignore[arg-type]
         total += game.points_for_visit(index, value)
         secondary += game.secondary_for_visit(index, value)
-        # Classic busts at zero or below; Negative ignores the floor and plays
-        # whatever rounds are present (normally all 21).
         if variant != "negative" and total <= 0:
             busted = True
             ended = "bust"
@@ -961,8 +814,6 @@ def _score_bobs27(
         ended = "bust" if busted else "complete"
         complete = True
     else:
-        # Shorter attempts are valid only when they ended in a Classic bust;
-        # Negative cannot finish early because every round is played.
         complete = busted
 
     if require_complete and not complete:
@@ -983,13 +834,7 @@ def _score_bullseye(
     visits: Sequence[object],
     require_complete: bool,
 ) -> AttemptScore:
-    """Open-ended bull practice: play on until a round misses every dart.
-
-    Every dart scores its face value (25/50). The first all-miss round ends the
-    attempt and must be the final submitted visit; extra visits after it are
-    rejected. ``secondary`` counts inner bulls (50s), not outer bulls, matching
-    the game's "Bulls" stat label.
-    """
+    """Open-ended bull practice: play on until a round misses every dart."""
     points = 0
     secondary = 0
     bust_index: int | None = None
@@ -1018,14 +863,7 @@ def _score_bullseye(
 def validate_attempt(
     game: Game, visits: Sequence[object], variant: str | None = None
 ) -> tuple[list[int | list[int]], AttemptScore]:
-    """Normalize and score a complete attempt, raising ValueError if invalid.
-
-    Returns ``(normalized_visits, score)``: the cleaned JSON-ready visit list
-    stored on the session (numeric strings become ints) and the official
-    score. Normalisation runs again after scoring because ``score_attempt``
-    validates but does not retain its intermediate list; attempts are small so
-    the simplicity is preferable to duplicating normalisation state.
-    """
+    """Normalize and score a complete attempt, raising ValueError if invalid."""
     score = score_attempt(game, visits, variant, require_complete=True)
     normalized = [
         normalize_visit(game, v, index) for index, v in enumerate(visits)
