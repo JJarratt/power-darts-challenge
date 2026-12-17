@@ -1,20 +1,4 @@
-"""Calendar cycles, Monday-based weeks and the daily challenge gate.
-
-A challenge cycle is 24 Monday-based weeks split into two 12-week phases. All
-calendar rules live here so page routes, the save API and templates agree on
-which weeks are playable:
-
-* Before the first saved challenge attempt, week 1 slides forward to the current
-  Monday so an empty start week never counts as a miss.
-* A week is played once a challenge attempt exists on any date within that
-  week (using the cycle's possibly paused ``week_dates``).
-* Completed unplayed weeks before the latest activity are missed and block new
-  saves until the player chooses Skip or Resume. Skipping marks them locked;
-  resuming pauses the calendar by shifting the remaining weeks forward to align
-  the first missed week with today.
-* Today's weekly game must be attempted before other same-phase weeks unlock
-  for the rest of that local day.
-"""
+"""Calendar cycles, Monday-based weeks and the daily challenge gate."""
 
 from __future__ import annotations
 
@@ -29,22 +13,15 @@ from .models import ChallengeCycle, PlaySession, User, user_today
 
 
 def monday_of(day: date) -> date:
-    """Return the Monday at the start of ``day``'s ISO week."""
     return day - timedelta(days=day.weekday())
 
 
 def next_monday(day: date | None = None) -> date:
-    """Return the Monday after ``day``'s week (defaults to host local today)."""
     day = day or date.today()
     return monday_of(day) + timedelta(days=7)
 
 
 def _create_cycle(user: User, start: date, number: int) -> ChallengeCycle:
-    """Add a new cycle snapshotting the current program sequence.
-
-    The caller owns the transaction; ``flush`` only assigns an ID so callers
-    can reference the cycle immediately within the same session.
-    """
     cycle = ChallengeCycle(
         user=user,
         number=number,
@@ -61,19 +38,12 @@ def ensure_cycle(user: User, today: date | None = None) -> ChallengeCycle:
 
     The rollover is lazy: the first request after a cycle's 24 weeks starts the
     next cycle on the following Monday. This keeps the app cron-free.
-
-    Callers that need the mutation committed must commit their transaction
-    (page GETs do this in ``routes._cycle_for_request``; the save API commits
-    explicitly before validation so calendar progress is never rolled back).
     """
     today = today or user_today(user)
-    # Sort in Python because relationship ordering alone cannot break ties by
-    # both start date and number when legacy cycles overlap.
     cycles = sorted(user.cycles, key=lambda c: (c.start_date, c.number))
     if not cycles:
         return _create_cycle(user, monday_of(today), 1)
 
-    # Prefer a cycle whose inclusive [start_date, end_date] range covers today.
     covering = [
         c
         for c in cycles
@@ -86,9 +56,6 @@ def ensure_cycle(user: User, today: date | None = None) -> ChallengeCycle:
         # player. Once the program has started, the dates are frozen. Only
         # ask the database when the marker is missing, and only for the
         # earliest played date -- never load the attempts themselves.
-        # Legacy rows may lack program_started_at even though attempts exist;
-        # recover the earliest played date lazily. MIN(played_at) keeps this a
-        # single aggregate query instead of loading attempts into memory.
         if cycle.program_started_at is None:
             cycle.program_started_at = (
                 db.session.query(func.min(PlaySession.played_at))
@@ -96,9 +63,6 @@ def ensure_cycle(user: User, today: date | None = None) -> ChallengeCycle:
                 .scalar()
             )
         started = cycle.program_started_at is not None
-        # Slide an unused week 1 forward to the current Monday. Do not slide a
-        # paused calendar (``week_dates`` already has explicit user-chosen
-        # dates) or an already-started program.
         if not started and cycle.end_date is None and not cycle.week_dates:
             monday = monday_of(today)
             if monday > cycle.start_date:
@@ -110,14 +74,9 @@ def ensure_cycle(user: User, today: date | None = None) -> ChallengeCycle:
             cycle = _create_cycle(
                 user, cycle.scheduled_end + timedelta(days=1), cycle.number + 1
             )
-        # Once the player has returned after a gap, earlier unplayed weeks are
-        # permanently stale; auto-skip them so the missed-week prompt only asks
-        # about the current trailing gap.
         _auto_skip_stale_gaps(cycle, today)
         return cycle
 
-    # No cycle currently covers today. Distinguish a manually scheduled future
-    # cycle from the normal "latest cycle ended" rollover path.
     future = [c for c in cycles if c.start_date > today]
     past = [c for c in cycles if c.start_date <= today]
     if future and past:
@@ -134,13 +93,9 @@ def ensure_cycle(user: User, today: date | None = None) -> ChallengeCycle:
         cycle = _create_cycle(user, start, cycle.number + 1)
         guard += 1
         if guard > 200:  # pragma: no cover - defensive
-            # Bound pathological/cyclic legacy data instead of looping forever
-            # on one request; 200 cycles is well beyond a human lifetime.
             break
         if cycle.start_date <= today <= cycle.scheduled_end:
             break
-    # The new cycle may also be entirely in the past if the player was absent
-    # for a long time; cap it and let the next request roll again.
     if cycle.end_date is None and today > cycle.scheduled_end:
         cycle.end_date = cycle.scheduled_end
         cycle = _create_cycle(
@@ -150,7 +105,6 @@ def ensure_cycle(user: User, today: date | None = None) -> ChallengeCycle:
 
 
 def current_week(cycle: ChallengeCycle, today: date | None = None) -> int:
-    """Return today's 1-based week within ``cycle``."""
     return cycle.week_for(today or user_today(cycle.user))
 
 
@@ -162,19 +116,13 @@ def current_phase(cycle: ChallengeCycle, today: date | None = None) -> int:
 def week_in_current_phase(
     cycle: ChallengeCycle, week: int, today: date | None = None
 ) -> bool:
-    """True when ``week`` belongs to today's phase (weeks 1-12 or 13-24)."""
     return phase_for_week(week) == current_phase(cycle, today)
 
 
 def phase_locked_message(
     cycle: ChallengeCycle, week: int, today: date | None = None
 ) -> str | None:
-    """Why a week is phase-locked today, or None when it is in phase.
-
-    Phase locking is independent of played/missed/skipped status: the whole
-    other phase is unavailable for editing/playing until the calendar reaches
-    it (phase 2's start date is shown in week 13's customised calendar).
-    """
+    """Why a week is phase-locked today, or None when it is in phase."""
     if week_in_current_phase(cycle, week, today):
         return None
     if phase_for_week(week) == 2:
@@ -187,7 +135,6 @@ def phase_locked_message(
 
 
 def game_for_cycle_week(cycle: ChallengeCycle, week: int) -> Game:
-    """Resolve the game assigned to a 1-based week from the cycle snapshot."""
     if not 1 <= week <= WEEKS:
         raise ValueError(f"week must be between 1 and {WEEKS}")
     slugs = cycle.sequence()
@@ -204,10 +151,6 @@ def weekly_unlocked(
     """Has the user saved a challenge attempt for today's weekly game?"""
     today = today or user_today(user)
     week = current_week(cycle, today)
-    # Existence check only: selecting an ID avoids loading attempt rows or
-    # their JSON. Matching played_at == today scopes the unlock to the local
-    # calendar day; the week_index check prevents an archived cycle's attempt
-    # on the same date from unlocking the active cycle.
     return (
         db.session.query(PlaySession.id)
         .filter_by(
@@ -225,11 +168,7 @@ def weekly_unlocked(
 def gate_status(
     user: User, cycle: ChallengeCycle, today: date | None = None
 ) -> dict:
-    """Describe today's challenge gate for the template layer.
-
-    Returns the current week, its resolved game, whether today's weekly attempt
-    has been saved, and the display start/end dates for that week.
-    """
+    """Describe today's challenge gate for the template layer."""
     today = today or user_today(user)
     week = current_week(cycle, today)
     unlocked = weekly_unlocked(user, cycle, today)
@@ -244,13 +183,7 @@ def gate_status(
 
 
 def played_calendar_weeks(cycle: ChallengeCycle) -> set[int]:
-    """Week numbers with at least one saved challenge attempt in that week.
-
-    Attempts are matched against the cycle's real (possibly paused) week date
-    ranges rather than only their stored ``week_index`` so data remains correct
-    after a resume shifts the calendar. Only the ``played_at`` column is loaded
-    and each date stops at its first matching range.
-    """
+    """Week numbers with at least one saved challenge attempt in that week."""
     starts = [cycle.week_start(week) for week in range(1, WEEKS + 1)]
     ends = [start + timedelta(days=6) for start in starts]
     weeks: set[int] = set()
@@ -266,13 +199,7 @@ def played_calendar_weeks(cycle: ChallengeCycle) -> set[int]:
 
 
 def missed_weeks(cycle: ChallengeCycle, today: date | None = None) -> list[int]:
-    """Completed weeks since the last played week with no saved attempt.
-
-    Only a trailing gap after the most recent played week is "missed" and
-    prompts for Skip/Resume; earlier holes are auto-skipped once activity has
-    moved past them. Weeks already recorded as skipped are excluded, and an
-    unstarted program has no missed weeks. Returns week numbers in order.
-    """
+    """Completed weeks since the last played week with no saved attempt."""
     if cycle.program_started_at is None:
         return []
     today = today or user_today(cycle.user)
@@ -296,22 +223,6 @@ def challenge_week_states(
 
     One source of truth for the API, page routes and template tiles: phase
     dates, skipped/missed weeks, today's weekly gate and the resulting lock.
-
-    Each value is a dict with:
-
-    ``is_current``
-        1-based week is today's week in this cycle.
-    ``phase_locked`` / ``phase_message``
-        Week is in the phase that does not contain today, plus the copy shown.
-    ``gate_locked`` / ``gate_message``
-        Another same-phase week is unavailable until today's weekly game has
-        been attempted. Today's week itself is never gate-locked.
-    ``skipped`` / ``missed``
-        Player-skipped week vs. trailing unplayed gap (mutually exclusive for
-        the skipped set because ``missed`` subtracts it).
-    ``locked``
-        Any of the above reasons applies; this is what templates use to mute
-        tiles. ``unlocked`` mirrors today's weekly gate result for convenience.
     """
     today = today or user_today(user)
     current = current_week(cycle, today)
@@ -325,8 +236,6 @@ def challenge_week_states(
         phase_message = (
             phase_locked_message(cycle, week, today) if phase_locked else None
         )
-        # Only non-current same-phase weeks depend on today's attempt; current
-        # and other-phase locks are handled by separate flags.
         gate_locked = week != current and not unlocked
         week_skipped = week in skipped
         week_missed = week in missed
@@ -350,14 +259,7 @@ def challenge_week_states(
 
 
 def _auto_skip_stale_gaps(cycle: ChallengeCycle, today: date) -> list[int]:
-    """Any unplayed week before the latest activity is permanently skipped.
-
-    Called after a cycle has started. Weeks before ``latest`` can no longer be
-    recovered by pausing the calendar because doing so would rewrite history
-    the player has already moved beyond, so they become skips instead. The
-    current week is never included. Mutates the JSON column with
-    ``flag_modified`` and returns the newly skipped weeks.
-    """
+    """Any unplayed week before the latest activity is permanently skipped."""
     if cycle.program_started_at is None:
         return []
     played = played_calendar_weeks(cycle)
@@ -378,12 +280,7 @@ def _auto_skip_stale_gaps(cycle: ChallengeCycle, today: date) -> list[int]:
 
 
 def skip_missed(cycle: ChallengeCycle, today: date | None = None) -> list[int]:
-    """Mark currently missed trailing weeks as skipped; returns them.
-
-    Skipped weeks remain visible but lock as 0 points; the player can still
-    finish the rest of the phase/cycle. The JSON list mutation must be flagged
-    explicitly for SQLAlchemy to detect the change.
-    """
+    """Mark currently missed trailing weeks as skipped; returns them."""
     missed = missed_weeks(cycle, today)
     if missed:
         cycle.skipped_weeks = sorted(set(cycle.skipped_weeks or []) | set(missed))
@@ -392,15 +289,7 @@ def skip_missed(cycle: ChallengeCycle, today: date | None = None) -> list[int]:
 
 
 def resume_missed(cycle: ChallengeCycle, today: date | None = None) -> int | None:
-    """Pause the calendar: shift week dates so the first missed week is current.
-
-    Weeks before ``first`` keep their existing dates (their history/attendance
-    is preserved). The first missed week and every later week move forward by
-    enough whole weeks that the first missed Monday coincides with the Monday
-    of today, effectively giving the player their missed weeks back. Skipped
-    markers from ``first`` onward are cleared; earlier skips stay skipped.
-    Returns the resumed week number, or ``None`` if nothing changed.
-    """
+    """Pause the calendar: shift week dates so the first missed week is current."""
     missed = missed_weeks(cycle, today)
     if not missed:
         return None
@@ -408,8 +297,6 @@ def resume_missed(cycle: ChallengeCycle, today: date | None = None) -> int | Non
     first = missed[0]
     dates = cycle.dates()
     current_monday = monday_of(today)
-    # Both dates are Mondays, so the difference is an exact week count. A
-    # non-positive shift would move weeks backwards and is rejected.
     shift_weeks = (current_monday - dates[first - 1]).days // 7
     if shift_weeks <= 0:
         return None
@@ -427,7 +314,6 @@ def resume_missed(cycle: ChallengeCycle, today: date | None = None) -> int | Non
 
 
 def gap_info(cycle: ChallengeCycle, today: date | None = None) -> dict | None:
-    """Template-friendly description of the current missed-week gap."""
     missed = missed_weeks(cycle, today)
     if not missed:
         return None
@@ -450,7 +336,6 @@ def _reuse_empty_cycle(cycle: ChallengeCycle, start: date) -> ChallengeCycle:
     """
     cycle.start_date = start
     cycle.end_date = None
-    # Reset the snapshot too: a reset cycle starts the current program fresh.
     cycle.program_sequence = list(PROGRAM_SEQUENCE)
     cycle.program_started_at = None
     cycle.week_dates = None
@@ -472,9 +357,6 @@ def reset_cycle(
     today = today or user_today(user)
     start = monday_of(start_date)
     current = ensure_cycle(user, today)
-    # Once a real cycle has begun, its start cannot be moved backwards or to
-    # the same day; an untouched cycle whose start is still in the future can
-    # be rescheduled to another future date.
     if current.start_date <= today and start <= current.start_date:
         raise ValueError("Choose a start date after the current challenge began.")
 
@@ -483,9 +365,6 @@ def reset_cycle(
     scheduled = [
         c for c in user.cycles if c.start_date > today and c.id != current.id
     ]
-    # If a future cycle already has attempts it is real history/pending play;
-    # replacing it would orphan or destroy work, so require resolving it first.
-    # (The same guard is repeated for the active future cycle below.)
     if current.start_date > today and current.sessions:
         raise ValueError(
             "A scheduled challenge already has attempts and cannot be replaced."
@@ -500,19 +379,13 @@ def reset_cycle(
         db.session.flush()
 
     if current.start_date > today:
-        # The active cycle is itself only scheduled in the future; rescheduling
-        # it preserves its identity and avoids leaving a gap.
         _reuse_empty_cycle(current, start)
         return current
 
     if not current.sessions and start <= today:
-        # A never-played current cycle can simply move to the new start date.
         _reuse_empty_cycle(current, start)
         return current
 
-    # Archive the current cycle the day before the new Monday, then insert a
-    # fresh cycle. Numbers are per-user and unique, so skip any numbers already
-    # taken by older rows (normally current.number + 1 is free).
     current.end_date = start - timedelta(days=1)
     number = current.number + 1
     existing = {c.number for c in user.cycles}

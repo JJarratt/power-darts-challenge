@@ -1,12 +1,4 @@
-"""Page routes (HTML views and small public endpoints).
-
-Most views call ``_cycle_for_request()`` before building a snapshot; that
-helper performs the lazy cycle rollover and commits it so GET requests never
-lose calendar changes at teardown. Views then pass precomputed snapshots,
-week-lock states and chart geometry to Jinja instead of embedding business
-rules in templates. The only public (non-login) routes here are healthz,
-robots.txt, favicon, sw.js and the PWA manifest.
-"""
+"""Page routes."""
 
 from __future__ import annotations
 
@@ -64,10 +56,9 @@ bp = Blueprint("main", __name__)
 
 
 def _cycle_for_request() -> ChallengeCycle:
-    # Page GETs can trigger a lazy rollover (new week sliding, cycle rollover,
-    # auto-skip of stale gaps). Commit it here so request teardown cannot roll
-    # the new calendar back; API saves and manual resets own their transactions
-    # separately and commit their own mutations.
+    # Page GETs can trigger a lazy rollover. Commit it here so request teardown
+    # cannot roll the new cycle back; API saves and manual resets own their
+    # transactions separately.
     cycle = ensure_cycle(current_user)
     db.session.commit()
     return cycle
@@ -76,14 +67,7 @@ def _cycle_for_request() -> ChallengeCycle:
 def _resolve_cycle(
     cycle_id: int | None = None,
 ) -> tuple[ChallengeCycle, ChallengeCycle]:
-    """Return ``(selected, active)`` cycles, ensuring the active one once.
-
-    ``selected`` comes from the optional ``?cycle=`` query parameter and must
-    belong to the current user (otherwise 404, preventing ID probing). Without
-    a parameter it defaults to the active cycle. ``active`` is always the
-    current cycle for today, used to decide whether live lock rules apply to
-    the selected (possibly archived) cycle.
-    """
+    """Return ``(selected, active)`` cycles, ensuring the active one once."""
     active = _cycle_for_request()
     if not cycle_id:
         return active, active
@@ -94,23 +78,16 @@ def _resolve_cycle(
 
 
 def _select_cycle(cycle_id: int | None = None) -> ChallengeCycle:
-    """Convenience wrapper for views that only need the selected cycle."""
     return _resolve_cycle(cycle_id)[0]
 
 
 def _game_entry(snapshot: dict, game: Game) -> dict:
-    """Fetch the all-time stats entry for one game from a built snapshot."""
     return next(
         entry for entry in snapshot["all_games"] if entry["game"].slug == game.slug
     )
 
 
 def _pb_by_variant(entry: dict) -> dict:
-    """Map each variant key (or "") to its PB points for the score pad.
-
-    The play template uses this to show "PB to beat" per variant; variant-less
-    games use the empty-string key matching their normalised variant value.
-    """
     game = entry["game"]
     if not game.variants:
         return {"": entry["best_points"]}
@@ -126,12 +103,6 @@ def _chart_entry(
     variant: object = None,
     min_value: int | None = None,
 ) -> dict:
-    """Build the chart-card context shared by Progress challenge/bonus rows.
-
-    ``variant`` is the Variant object for bonus per-variant rows or ``None``;
-    ``min_value`` controls the y-axis floor (0 for normal games, None for
-    negative Bob's 27 scores where the chart scales to the data).
-    """
     return {
         "game": game,
         "variant": variant,
@@ -141,12 +112,7 @@ def _chart_entry(
 
 
 def _dart_set_context() -> dict:
-    """Sets, feature flag and preselection for the score pad.
-
-    Tracking is only effectively enabled when the user flag is on *and* at
-    least one set exists. The selected set is the default, falling back to the
-    first alphabetically (matching the account picker ordering).
-    """
+    """Sets, feature flag and preselection for the score pad."""
     sets = sorted(
         current_user.dart_sets,
         key=lambda item: (not item.is_default, item.name.lower()),
@@ -164,9 +130,7 @@ def _dart_set_context() -> dict:
 @bp.get("/")
 @login_required
 def home():
-    """Dashboard: current week hero, daily gate, missed-week gap and games."""
     cycle = _cycle_for_request()
-    # Comparison matrix is Progress-only, so skip computing it for Home.
     snapshot = build_snapshot(current_user, cycle, include_comparison=False)
     active = snapshot["active"]
     game_stats_entry = _game_entry(snapshot, active["game"])
@@ -187,7 +151,6 @@ def home():
 @bp.post("/challenge/gap/skip")
 @login_required
 def skip_missed_weeks():
-    """Permanently mark the current trailing missed-week gap as skipped."""
     cycle = _cycle_for_request()
     today = user_today(current_user)
     weeks = skip_missed(cycle, today)
@@ -205,7 +168,6 @@ def skip_missed_weeks():
 @bp.post("/challenge/gap/resume")
 @login_required
 def resume_missed_weeks():
-    """Pause the calendar so the first missed week becomes current again."""
     cycle = _cycle_for_request()
     today = user_today(current_user)
     first = resume_missed(cycle, today)
@@ -218,7 +180,6 @@ def resume_missed_weeks():
 
 
 def _week_list(weeks: list[int]) -> str:
-    """Format week numbers for flashes: single, contiguous range or list."""
     if len(weeks) == 1:
         return f"{weeks[0]}"
     if weeks == list(range(weeks[0], weeks[-1] + 1)):
@@ -229,12 +190,9 @@ def _week_list(weeks: list[int]) -> str:
 @bp.get("/week/<int:week>")
 @login_required
 def week(week: int):
-    """Read-only week overview: attempts, game rules/stats and lock state."""
     if not 1 <= week <= WEEKS:
         abort(404)
     selected, active_cycle = _resolve_cycle(request.args.get("cycle", type=int))
-    # Load only this cycle/week's attempt facts plus all-time stats for the game
-    # and specialized per-target/visit summaries for supported games.
     facts = load_sessions(
         current_user.id, cycle_id=selected.id, week_index=week
     )
@@ -248,8 +206,6 @@ def week(week: int):
     is_active = selected.id == active_cycle.id
     today = user_today(current_user)
     snapshot = {"cycle": selected}
-    # Archived cycles are history-only: show their attempts without applying
-    # today's phase/gate/skip locks. Active cycles use the shared state helper.
     state = (
         challenge_week_states(current_user, active_cycle, today)[week]
         if is_active
@@ -284,7 +240,6 @@ def week(week: int):
 @bp.get("/play/<int:week>")
 @login_required
 def play(week: int):
-    """Score-pad entry for a challenge week, enforcing shared lock rules."""
     if not 1 <= week <= WEEKS:
         abort(404)
     cycle = _cycle_for_request()
@@ -298,9 +253,6 @@ def play(week: int):
     )
     game = summary["game"]
 
-    # Lock handling mirrors api.save_session so direct URL access gets the same
-    # explanation/redirect as a rejected save. Skipped/missed weeks redirect to
-    # their explanation pages rather than rendering a playable pad.
     state = challenge_week_states(current_user, cycle, today)[week]
     if state["skipped"]:
         flash("That week was skipped.", "info")
@@ -338,20 +290,15 @@ def play(week: int):
 @bp.get("/play/game/<slug>")
 @login_required
 def play_game(slug: str):
-    """Score-pad entry for a standalone bonus game (optionally per variant)."""
     game = GAME_BY_SLUG.get(slug)
     if game is None:
         abort(404)
     if not game.is_bonus:
-        # Challenge games must be played in week context so week locks and
-        # cycle linking apply; redirect accidental direct URLs to the program.
         flash("Challenge games are played through the program.", "info")
         return redirect(url_for("main.program"))
 
     cycle = _cycle_for_request()
 
-    # Untrusted ?variant= falls back to the default rather than erroring, so
-    # stale links keep working if a variant is renamed/removed.
     requested_variant = request.args.get("variant") or game.default_variant
     valid_variants = {item.key for item in game.variants}
     initial_variant = (
@@ -363,8 +310,6 @@ def play_game(slug: str):
     game_stats_entry = game_stats(
         game, load_sessions(current_user.id, game_slug=game.slug)
     )
-    # Bob's 27 has a custom checkout chip/tooltip derived from raw visits; the
-    # generic game_stats checkout is None, so add the specialised summary here.
     if game.slug == "bobs-27":
         summary = bobs27_checkout_stats(current_user.id, game)
         game_stats_entry["checkout"] = {
@@ -393,7 +338,6 @@ def play_game(slug: str):
 @bp.get("/outchart")
 @login_required
 def outchart():
-    """Render checkout bands with the player's preferred route selected."""
     data = outchart_data()
     preferences = current_user.outchart_routes or {}
     bands = []
@@ -402,9 +346,6 @@ def outchart():
         for entry in band.entries:
             if entry.bogey:
                 continue
-            # Stored route indices are user JSON and may be stale after a data
-            # update: only valid non-bool integers in range mark a custom route;
-            # everything else falls back to index 0/default route.
             stored = preferences.get(str(entry.score))
             routes = entry.routes
             route = resolve_route(entry, stored)
@@ -430,11 +371,6 @@ def outchart():
 
 
 def _outchart_error(message: str, status: int):
-    """Return JSON for fetch/Accept-json callers, else abort with HTML error.
-
-    Keeps the outchart cycling endpoint usable from both progressive-enhancement
-    form posts and the JS tap-to-cycle handler.
-    """
     if "application/json" in request.headers.get("Accept", ""):
         return jsonify(ok=False, error=message), status
     abort(status)
@@ -443,13 +379,6 @@ def _outchart_error(message: str, status: int):
 @bp.post("/outchart/<int:score>/cycle")
 @login_required
 def cycle_outchart(score: int):
-    """Advance a score's preferred checkout route and persist the choice.
-
-    Only playable scores with multiple routes are valid. Index 0 is the
-    default route, so resetting to 0 removes the preference key instead of
-    storing redundant data. SQLAlchemy JSON mutation is flagged explicitly
-    because the dict is replaced on the ORM attribute.
-    """
     entry = outchart_data().entries.get(score)
     if entry is None or entry.bogey or len(entry.routes) <= 1:
         return _outchart_error("No alternative route for that score.", 404)
@@ -480,9 +409,7 @@ def cycle_outchart(score: int):
 @bp.get("/games")
 @login_required
 def games():
-    """Bonus-game hub with per-game stats and Bob's 27 checkout chip data."""
     cycle = _cycle_for_request()
-    # Load only bonus attempts once and share the fact list across game cards.
     bonus_facts = load_sessions(current_user.id, mode="bonus")
     bonus_games = [
         game_stats(game, bonus_facts) for game in BONUS_GAMES
@@ -511,11 +438,8 @@ def games():
 @bp.get("/program")
 @login_required
 def program():
-    """24-week program grid, optionally viewing an archived cycle."""
     selected, active_cycle = _resolve_cycle(request.args.get("cycle", type=int))
     snapshot = build_snapshot(current_user, selected)
-    # Live week locks only apply to the active cycle; archived cycles render
-    # their tiles as history (empty state map -> templates skip lock badges).
     week_states = (
         challenge_week_states(current_user, selected, snapshot["today"])
         if selected.id == active_cycle.id
@@ -533,14 +457,6 @@ def program():
 @bp.get("/history")
 @login_required
 def history():
-    """Paginated, filterable list of the player's saved attempts.
-
-    Filters are whitelisted/validated before applying, and all queries are
-    scoped to the logged-in user. ``dart_set=__none__`` is a sentinel for
-    attempts saved with no set; dart-set filters are ignored when tracking is
-    disabled. Pagination count and page clamp keep offsets safe even for
-    stale/out-of-range ``?page=`` values.
-    """
     active = _cycle_for_request()
     cycle_id = request.args.get("cycle", type=int)
     mode = (request.args.get("mode") or "").strip()
@@ -575,8 +491,6 @@ def history():
     total = query.count()
     per_page = current_app.config["MAX_SESSIONS_PER_PAGE"]
     total_pages = max(1, (total + per_page - 1) // per_page)
-    # Clamp out-of-range pages before calculating offset: there is always at
-    # least page 1 (possibly empty), and negative query values reset to 1.
     page = min(request.args.get("page", type=int) or 1, total_pages)
     if page < 1:
         page = 1
@@ -588,7 +502,6 @@ def history():
     )
 
     def history_page_url(target_page: int) -> str:
-        """Build pagination links preserving the active filters."""
         args = request.args.to_dict()
         args["page"] = str(target_page)
         return url_for("main.history", **args)
@@ -597,8 +510,6 @@ def history():
     week_options = [
         (w, game_for_cycle_week(cycle_for_names, w).name) for w in range(1, WEEKS + 1)
     ]
-    # Offer cycles with any challenge activity plus the active cycle; avoid
-    # N+1 relationship checks by projecting distinct cycle IDs in one query.
     played_cycle_ids = {
         row[0]
         for row in db.session.query(PlaySession.cycle_id)
@@ -614,8 +525,6 @@ def history():
         for cycle in sorted(current_user.cycles, key=lambda c: (c.start_date, c.number))
         if cycle.id in played_cycle_ids or cycle.id == active.id
     ]
-    # Dart filter options include historical snapshot names (even deleted sets)
-    # unioned with current sets; only shown/loaded when tracking is enabled.
     if dart_tracking:
         dart_names = {
             row[0]
@@ -652,12 +561,6 @@ def history():
 @bp.post("/session/<int:session_id>/delete")
 @login_required
 def delete_session(session_id: int):
-    """Delete one owned attempt (there is no edit endpoint).
-
-    Ownership mismatch returns 404 so IDs of other users' attempts cannot be
-    probed. Capture routing fields before delete/commit, then return to the
-    challenge week page for challenge attempts or the games hub for bonus.
-    """
     session = db.session.get(PlaySession, session_id) or abort(404)
     if session.user_id != current_user.id:
         abort(404)
@@ -675,15 +578,6 @@ def delete_session(session_id: int):
 @bp.get("/progress")
 @login_required
 def progress():
-    """Charts, all-time game rows, cycle comparison and dart-set breakdown.
-
-    ``scope=all`` charts all-time stats; ``scope=cycle`` charts only the
-    selected cycle's challenge attempts. A selected dart-set filter pre-filters
-    facts passed to the snapshot (and therefore charts/cards) but the dart-set
-    breakdown intentionally summarises all sets in the chosen scope so players
-    can compare them. Pagination/per-attempt series are enabled only here via
-    ``include_series=True``.
-    """
     selected = _select_cycle(request.args.get("cycle", type=int))
     scope = (request.args.get("scope") or "all").strip()
     if scope not in {"all", "cycle"}:
@@ -691,7 +585,6 @@ def progress():
 
     dart_tracking = bool(current_user.dart_sets_enabled)
     dart_set = (request.args.get("dart_set") or "").strip() if dart_tracking else ""
-    # Load all facts once; the filtered view and breakdown derive from it.
     all_sessions = load_sessions(current_user.id)
     filtered_sessions = (
         [s for s in all_sessions if not s.dart_set_name]
@@ -719,8 +612,6 @@ def progress():
 
     summary = snapshot["summary"]
     cycle_sessions = summary["sessions"] if summary else []
-    # Scope=cycle uses only this cycle's challenge attempts for the challenge
-    # chart rows; all-time rows already exist on the snapshot.
     cycle_games = [
         game_stats(game, cycle_sessions) for game in GAMES
     ] if summary else []
@@ -734,8 +625,6 @@ def progress():
         for entry in challenge_entries
     ]
 
-    # Bonus games with variants (Bob's 27 Classic/Negative) get one chart row
-    # per variant; variant-less bonus games get one row for overall stats.
     bonus_entries = []
     for entry in snapshot["bonus_games"]:
         game = entry["game"]
@@ -769,7 +658,6 @@ def progress():
         for row in bonus_entries
     ]
 
-    # Darts-thrown totals follow the selected scope (cycle vs all attempts).
     darts_thrown = (
         snapshot["cycle_darts_thrown"]
         if scope == "cycle"
@@ -795,13 +683,11 @@ def progress():
 @bp.get("/about")
 @login_required
 def about():
-    """Rules/about page."""
     return render_template("about.html")
 
 
 @bp.get("/healthz")
 def healthz():
-    """Liveness/readiness probe: 200 when the database answers SELECT 1."""
     try:
         db.session.execute(text("SELECT 1"))
     except SQLAlchemyError:
@@ -811,7 +697,6 @@ def healthz():
 
 @bp.get("/robots.txt")
 def robots():
-    """Private personal app: ask well-behaved crawlers not to index pages."""
     return current_app.response_class(
         "User-agent: *\nDisallow: /\n", mimetype="text/plain"
     )
@@ -819,18 +704,11 @@ def robots():
 
 @bp.get("/favicon.ico")
 def favicon():
-    """Serve the SVG app icon for browsers requesting the legacy path."""
     return redirect(url_for("static", filename="icons/icon.svg"))
 
 
 @bp.get("/sw.js")
 def service_worker():
-    """Serve the PWA service worker at root scope with update revalidation.
-
-    ``Service-Worker-Allowed: /`` lets a worker served from a static folder
-    still control the whole origin; ``Cache-Control: no-cache`` ensures browsers
-    check for a new worker script on navigation so deploys take effect.
-    """
     response = send_from_directory(
         current_app.static_folder, "sw.js", mimetype="application/javascript"
     )
@@ -841,12 +719,6 @@ def service_worker():
 
 @bp.get("/manifest.webmanifest")
 def manifest():
-    """Dynamic PWA manifest using the player's active theme colours.
-
-    Anonymous requests get the default theme; authenticated requests match the
-    UI they will see. Static fields cover the standalone display, lang/dir,
-    icons (including maskable) and app shortcuts.
-    """
     theme = resolve_theme(current_user.theme) if current_user.is_authenticated else resolve_theme(None)
     data = {
         "name": "Power Darts Challenge",
