@@ -223,13 +223,24 @@ pip install -r requirements-dev.txt
 python -m pytest
 ```
 
+For commands run outside Docker, export `.env` into your shell first (Docker
+Compose loads it automatically):
+
+```bash
+set -a
+. ./.env
+set +a
+```
+
 GitHub Actions runs the same suite on every push and pull request, then builds
 the Docker image and checks it boots.
 
 For the browser smoke tests (login, saving an attempt, Bullseye rounds,
-CSP-safe delete), install Chromium once and run them explicitly:
+CSP-safe delete), install the browser extras and Chromium once, then run them
+explicitly:
 
 ```bash
+pip install -r requirements-browser.txt
 python -m playwright install chromium
 python -m pytest smoke
 ```
