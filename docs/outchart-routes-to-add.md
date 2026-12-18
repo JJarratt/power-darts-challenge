@@ -2,7 +2,7 @@
 
 Routes reviewed from the posted 61–170 outchart. Notation: `S16` is a single 16, `25` is the outer bull, and `BULL` is the inner bull (50). In the original chart, a finishing `D25` is treated as `BULL`.
 
-**Status:** all sourced routes below from the posted chart, Darts501 PDF, 99darts, iforwms, and Darts Checkout Assistant have now been added to `app/outchart.json` (348 alternatives). The exhaustive math-audit combinations at the end are intentionally not added.
+**Status:** all sourced routes below from the posted chart, Darts501 PDF, 99darts, iforwms, and Darts Checkout Assistant have now been added to `app/outchart.json` (329 alternatives after removing the 19 single-single-double alternatives listed in the 99darts/Darts Checkout Assistant sections). The exhaustive math-audit combinations at the end are intentionally not added.
 
 ## Added to `app/outchart.json`
 

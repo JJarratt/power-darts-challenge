@@ -63,8 +63,14 @@ def test_every_route_sums_to_its_score_and_alternatives_match_summary():
         assert not entry.bogey or entry.routes == ()
         for route in entry.routes:
             assert route_total(route) == entry.score
+            assert not (
+                len(route) == 3
+                and route[0].startswith("S")
+                and route[1].startswith("S")
+                and route[2].startswith("D")
+            )
         alternatives += len(entry.alternatives)
-    assert alternatives == 348
+    assert alternatives == 329
 
 
 def test_every_score_in_the_40s_has_a_d20_route():
@@ -132,27 +138,24 @@ def test_route_selection_defaults_and_cycles():
         ["T18", "D7"],
         ["T16", "D10"],
         ["T12", "D16"],
-        ["S12", "S16", "D20"],
         ["S18", "BULL"],
     ]
     assert resolve_route(entry, 0) == ("T20", "D4")
     assert resolve_route(entry, 2) == ("T16", "D10")
     assert resolve_route(entry, 3) == ("T12", "D16")
-    assert resolve_route(entry, 4) == ("S12", "S16", "D20")
-    assert resolve_route(entry, 5) == ("S18", "BULL")
+    assert resolve_route(entry, 4) == ("S18", "BULL")
     # Unknown or malformed preferences fall back to the chart default.
     assert resolve_route(entry, 99) == ("T20", "D4")
     assert resolve_route(entry, -1) == ("T20", "D4")
     assert resolve_route(entry, "2") == ("T20", "D4")
     assert resolve_route(entry, True) == ("T20", "D4")
 
-    assert cycling_order(entry) == (0, 3, 4, 1, 2, 5)
+    assert cycling_order(entry) == (0, 3, 1, 2, 4)
     assert next_index(entry, 0) == 3
-    assert next_index(entry, 3) == 4
-    assert next_index(entry, 4) == 1
+    assert next_index(entry, 3) == 1
     assert next_index(entry, 1) == 2
-    assert next_index(entry, 2) == 5
-    assert next_index(entry, 5) == 0
+    assert next_index(entry, 2) == 4
+    assert next_index(entry, 4) == 0
     assert next_index(entry, 99) == 3
 
     single = chart().entries[2]  # D1 only
@@ -233,8 +236,8 @@ def test_cycle_endpoint_advances_and_persists(app, admin_client):
     second = admin_client.post(
         "/outchart/68/cycle", headers={"Accept": "application/json"}
     )
-    assert second.get_json()["route"] == ["S12", "S16", "D20"]
-    assert second.get_json()["index"] == 4
+    assert second.get_json()["route"] == ["T18", "D7"]
+    assert second.get_json()["index"] == 1
 
     third = admin_client.post(
         "/outchart/68/cycle", headers={"Accept": "application/json"}
@@ -242,29 +245,22 @@ def test_cycle_endpoint_advances_and_persists(app, admin_client):
     assert third.get_json() == {
         "ok": True,
         "score": 68,
-        "index": 1,
-        "route": ["T18", "D7"],
+        "index": 2,
+        "route": ["T16", "D10"],
         "custom": True,
     }
 
     fourth = admin_client.post(
         "/outchart/68/cycle", headers={"Accept": "application/json"}
     )
-    assert fourth.get_json()["index"] == 2
-    assert fourth.get_json()["route"] == ["T16", "D10"]
+    assert fourth.get_json()["index"] == 4
+    assert fourth.get_json()["route"] == ["S18", "BULL"]
     assert fourth.get_json()["custom"] is True
 
     fifth = admin_client.post(
         "/outchart/68/cycle", headers={"Accept": "application/json"}
     )
-    assert fifth.get_json()["index"] == 5
-    assert fifth.get_json()["route"] == ["S18", "BULL"]
-    assert fifth.get_json()["custom"] is True
-
-    sixth = admin_client.post(
-        "/outchart/68/cycle", headers={"Accept": "application/json"}
-    )
-    assert sixth.get_json() == {
+    assert fifth.get_json() == {
         "ok": True,
         "score": 68,
         "index": 0,
@@ -353,17 +349,17 @@ def test_quick_select_endpoint_and_manual_cycle_clears_flag(app, admin_client):
     cycled = admin_client.post(
         "/outchart/68/cycle", headers={"Accept": "application/json"}
     )
-    assert cycled.get_json()["index"] == 4
+    assert cycled.get_json()["index"] == 1
     with app.app_context():
         prefs = User.query.filter_by(email="admin@test.local").one().outchart_routes
         assert not is_quick_select_active(prefs)
-        assert prefs["68"] == 4
+        assert prefs["68"] == 1
 
     admin_client.post("/outchart/quick-select", data={"enabled": "0"})
     with app.app_context():
         prefs = User.query.filter_by(email="admin@test.local").one().outchart_routes
         assert not is_quick_select_active(prefs)
-        assert prefs["68"] == 4
+        assert prefs["68"] == 1
 
 
 def test_outchart_requires_login(client):
