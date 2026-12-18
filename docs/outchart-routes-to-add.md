@@ -84,3 +84,112 @@ The following 9 PDF routes were missing and have been added as alternatives (def
 
 - **Parenthetical miss-contingencies:** the posted chart includes many “if the first dart lands single/outer instead of treble/bull, then …” sequences (for example 130: S20-T20-BULL; 129: S19-T20-BULL; 117: S20-T19-D20; 100: S20-T20-D10). The app currently cycles planned routes only, not dart-outcome branches, so these were left for a possible future expert mode.
 - **“Avoid this” routes:** not added where the source explicitly advises against them (for example 130: T20-T18-D8 / T20-T10-D20; 118: T18-S14-BULL; 88: T16-D20; 77: T15-D16). Note that the app already contains T16-D16 on 80 and T13-D20 on 79 even though the posted chart flags those as avoid-this options.
+
+## Additional routes from 99darts.com
+
+Source: https://99darts.com/checkout-table/ — crawled for this review. The site lists the main route per dart count plus expanded alternatives. The routes below were **not present** in `app/outchart.json` at crawl time and are recorded here for review; they have not been added to the chart yet. `DB` is shown as `BULL` and `SB` as `25` to match app tokens.
+
+- **161:** T19-T18-BULL
+- **158:** T18-T18-BULL
+- **154:** T20-T20-D17
+- **150:** T20-T20-D15
+- **148:** T18-T18-D20
+- **142:** T19-T15-D20; T17-T17-D20
+- **141:** T20-T15-D18; T19-T16-D18
+- **140:** T20-D20-D20; T18-T18-D16
+- **138:** T19-T15-D18
+- **137:** T20-T15-D16
+- **136:** T20-T16-D14; T20-D18-D20
+- **135:** 25-T20-BULL
+- **134:** T17-T17-D16
+- **133:** T20-T15-D14
+- **132:** 25-T19-BULL
+- **131:** T17-D20-D20
+- **130:** S20-T20-BULL; T19-T19-D8
+- **129:** S19-T20-BULL; T19-T12-D18; T20-T19-D6
+- **128:** S18-T20-BULL
+- **127:** S20-T19-BULL; T20-S17-BULL
+- **126:** S19-T19-BULL
+- **125:** BULL-25-BULL; T15-D20-D20
+- **124:** S20-T18-BULL; T20-D16-D16
+- **123:** S19-T18-BULL; T19-S16-BULL
+- **122:** T18-S18-BULL; 25-T19-D20; BULL-T16-D12
+- **121:** T20-S11-BULL; S20-T17-BULL; T17-S20-BULL; S17-T18-BULL; T17-T20-D5
+- **120:** S20-T20-D20; S20-BULL-BULL
+- **119:** S19-T20-D20
+- **118:** S20-T20-D19; T17-T17-D8; S17-T17-BULL
+- **117:** S20-T19-D20
+- **116:** S19-T19-D20; S20-T20-D18
+- **115:** S19-T20-D18; S20-T19-D19
+- **114:** S20-T18-D20
+- **113:** S19-T18-D20
+- **112:** S20-T20-D16; T20-S20-D16
+- **111:** S19-T20-D16; T20-S11-D20; S20-T17-D20
+- **110:** T20-S10-D20; S20-T18-D18
+- **109:** S20-T19-D16
+- **108:** T20-S8-D20; S20-T20-D14; T18-S14-D20
+- **107:** T19-S10-D20; S19-T20-D14
+- **106:** S20-T18-D16
+- **105:** T19-S8-D20; S19-T18-D16; T20-S5-D20; 25-D20-D20
+- **104:** S16-T20-D14; T18-S10-D20
+- **103:** T19-S6-D20; S19-T20-D12; T19-S10-D18; T17-S12-D20
+- **102:** T16-S14-D20; S16-T18-D16
+- **101:** S20-T19-D12
+- **100:** S20-T20-D10; S20-D20-D20
+- **99:** S19-T20-D10; T17-S16-D16
+- **98:** S20-T18-D12
+- **97:** S19-T18-D12
+- **96:** S20-T16-D14
+- **95:** S19-T16-D14; S19-D19-D19
+- **94:** S18-T16-D14
+- **93:** S19-T14-D16
+- **92:** S20-T16-D12
+- **91:** S17-T14-D16
+- **89:** S19-T20-D5
+- **88:** S20-T18-D7
+- **87:** S17-T20-D5
+- **86:** S18-T18-D7
+- **85:** S15-T20-D5
+- **84:** S20-T14-D11
+- **83:** S17-T16-D9; BULL-S17-D8
+- **82:** S14-T18-D7; 25-S17-D20
+- **81:** S19-T12-D13; T15-D18
+- **80:** S20-S20-D20; D20-D20
+- **79:** S19-S20-D20
+- **78:** S18-S20-D20
+- **77:** S19-S18-D20; T15-D16
+- **76:** S16-S20-D20; D18-D20
+- **73:** S19-S14-D20; T15-D14; T11-D20
+- **72:** T20-D6; D18-D18
+- **71:** S13-S18-D20
+- **70:** T18-D8; S18-S12-D20; S20-BULL
+- **69:** S19-S10-D20; S19-BULL
+- **68:** S12-S16-D20; S18-BULL
+- **67:** S9-S18-D20; S17-BULL
+- **66:** S10-S16-D20; S16-BULL
+- **65:** S15-BULL
+- **64:** S16-S16-D16; T8-D20; D16-D16; S14-BULL; S16-S8-D20
+- **63:** S17-S6-D20; S13-BULL
+- **62:** S10-S12-D20; T18-D4; S12-BULL
+- **61:** T7-D20; S11-BULL
+- **56:** T16-D4
+- **52:** T12-D8
+- **50:** BULL
+- **42:** S6-D18
+- **39:** S19-D10
+- **35:** S19-D8
+- **33:** S17-D8
+- **31:** S15-D8
+- **29:** S13-D8; S5-D12
+- **27:** S7-D10
+- **25:** S9-D8
+- **23:** S7-D8
+- **21:** S13-D4; S5-D8
+- **19:** S3-D8
+- **17:** S9-D4
+- **15:** S7-D4
+- **13:** S5-D4
+- **10:** S2-D4
+- **6:** S2-D2
+
+Total: 167 additional routes across 102 scores.
