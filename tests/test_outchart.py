@@ -69,8 +69,14 @@ def test_every_route_sums_to_its_score_and_alternatives_match_summary():
                 and route[1].startswith("S")
                 and route[2].startswith("D")
             )
+            assert not (
+                len(route) == 3
+                and route[0].startswith("S")
+                and route[1].startswith("T")
+                and route[2].startswith("D")
+            )
         alternatives += len(entry.alternatives)
-    assert alternatives == 329
+    assert alternatives == 286
 
 
 def test_every_score_in_the_40s_has_a_d20_route():
