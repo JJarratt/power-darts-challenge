@@ -394,6 +394,30 @@ def test_outchart_tap_to_cycle_persists(page, base_url, smoke_database):
             )
 
 
+def test_quick_select_selected_double_applies_and_manual_cycle_clears(page, base_url):
+    page.goto(f"{base_url}/account/password")
+    panel = page.locator("#outchart")
+    expect(panel).to_contain_text("Quick Select off")
+    panel.get_by_role("button", name="D16", exact=True).click()
+    page.wait_for_url(f"{base_url}/account/password#outchart")
+    expect(panel).to_contain_text("Quick Select D16")
+    expect(
+        panel.get_by_role("button", name="D16", exact=True)
+    ).to_have_attribute("aria-pressed", "true")
+
+    page.goto(f"{base_url}/outchart")
+    row = page.locator("#out-68")
+    expect(row).to_contain_text("T12")
+    expect(row).to_contain_text("D16")
+
+    # Manual cycling moves to the next route in priority order and clears Quick Select.
+    row.click()
+    expect(row).to_contain_text("T18")
+    expect(row).to_contain_text("D7")
+    page.goto(f"{base_url}/account/password")
+    expect(page.locator("#outchart")).to_contain_text("Quick Select off")
+
+
 def test_outchart_mobile_pills_are_full_bleed_and_flush(page, base_url):
     page.set_viewport_size({"width": 390, "height": 844})
     page.goto(f"{base_url}/outchart")

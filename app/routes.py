@@ -34,6 +34,7 @@ from .games import BONUS_GAMES, GAME_BY_SLUG, GAMES, WEEKS, Game
 from .models import ChallengeCycle, PlaySession, user_today
 from .outchart import chart as outchart_data
 from .outchart import (
+    QUICK_SELECT_DOUBLES,
     apply_quick_select,
     clear_quick_select,
     next_index,
@@ -433,10 +434,10 @@ def cycle_outchart(score: int):
 @login_required
 def quick_select_outchart():
     preferences = dict(current_user.outchart_routes or {})
-    wants_on = (request.form.get("enabled") or "").strip() == "1"
-    if wants_on:
-        preferences = apply_quick_select(preferences, outchart_data())
-        flash("Preferred D16, D20 and D18 routes selected.", "success")
+    double = (request.form.get("double") or "").strip()
+    if double in QUICK_SELECT_DOUBLES:
+        preferences = apply_quick_select(preferences, outchart_data(), double)
+        flash(f"Quick Select {double}: routes ending on {double} selected.", "success")
     else:
         clear_quick_select(preferences)
         flash("Quick Select off. Your current route choices are kept.", "info")
