@@ -61,7 +61,7 @@ def test_every_route_sums_to_its_score_and_alternatives_match_summary():
         for route in entry.routes:
             assert route_total(route) == entry.score
         alternatives += len(entry.alternatives)
-    assert alternatives == 174
+    assert alternatives == 348
 
 
 def test_every_score_in_the_40s_has_a_d20_route():
@@ -78,6 +78,7 @@ def test_50_prefers_single_10_double_20():
         ("S10", "D20"),
         ("T10", "D10"),
         ("S18", "D16"),
+        ("BULL",),
     )
     assert resolve_route(entry, 0) == ("S10", "D20")
 
@@ -128,10 +129,14 @@ def test_route_selection_defaults_and_cycles():
         ["T18", "D7"],
         ["T16", "D10"],
         ["T12", "D16"],
+        ["S12", "S16", "D20"],
+        ["S18", "BULL"],
     ]
     assert resolve_route(entry, 0) == ("T20", "D4")
     assert resolve_route(entry, 2) == ("T16", "D10")
     assert resolve_route(entry, 3) == ("T12", "D16")
+    assert resolve_route(entry, 4) == ("S12", "S16", "D20")
+    assert resolve_route(entry, 5) == ("S18", "BULL")
     # Unknown or malformed preferences fall back to the chart default.
     assert resolve_route(entry, 99) == ("T20", "D4")
     assert resolve_route(entry, -1) == ("T20", "D4")
@@ -141,7 +146,9 @@ def test_route_selection_defaults_and_cycles():
     assert next_index(entry, 0) == 1
     assert next_index(entry, 1) == 2
     assert next_index(entry, 2) == 3
-    assert next_index(entry, 3) == 0
+    assert next_index(entry, 3) == 4
+    assert next_index(entry, 4) == 5
+    assert next_index(entry, 5) == 0
     assert next_index(entry, 99) == 1
 
     single = chart().entries[2]  # D1 only
@@ -239,7 +246,21 @@ def test_cycle_endpoint_advances_and_persists(app, admin_client):
     fourth = admin_client.post(
         "/outchart/68/cycle", headers={"Accept": "application/json"}
     )
-    assert fourth.get_json() == {
+    assert fourth.get_json()["index"] == 4
+    assert fourth.get_json()["route"] == ["S12", "S16", "D20"]
+    assert fourth.get_json()["custom"] is True
+
+    fifth = admin_client.post(
+        "/outchart/68/cycle", headers={"Accept": "application/json"}
+    )
+    assert fifth.get_json()["index"] == 5
+    assert fifth.get_json()["route"] == ["S18", "BULL"]
+    assert fifth.get_json()["custom"] is True
+
+    sixth = admin_client.post(
+        "/outchart/68/cycle", headers={"Accept": "application/json"}
+    )
+    assert sixth.get_json() == {
         "ok": True,
         "score": 68,
         "index": 0,

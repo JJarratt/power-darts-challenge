@@ -327,6 +327,16 @@ def test_outchart_tap_to_cycle_persists(page, base_url, smoke_database):
     expect(page.locator("#out-68")).to_contain_text("D16")
 
     page.locator("#out-68").click()
+    expect(page.locator("#out-68")).to_have_attribute(
+        "aria-label", "68, S12 S16 D20. Activate to change route."
+    )
+
+    page.locator("#out-68").click()
+    expect(page.locator("#out-68")).to_have_attribute(
+        "aria-label", "68, S18 BULL. Activate to change route."
+    )
+
+    page.locator("#out-68").click()
     expect(page.locator("#out-68")).to_contain_text("T20")
     expect(page.locator("#out-68")).to_contain_text("D4")
 

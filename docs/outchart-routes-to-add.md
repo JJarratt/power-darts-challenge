@@ -2,6 +2,8 @@
 
 Routes reviewed from the posted 61–170 outchart. Notation: `S16` is a single 16, `25` is the outer bull, and `BULL` is the inner bull (50). In the original chart, a finishing `D25` is treated as `BULL`.
 
+**Status:** all sourced routes below from the posted chart, Darts501 PDF, 99darts, iforwms, and Darts Checkout Assistant have now been added to `app/outchart.json` (348 alternatives). The exhaustive math-audit combinations at the end are intentionally not added.
+
 ## Added to `app/outchart.json`
 
 The following 77 direct alternatives were missing and have now been added. Defaults were left unchanged; new routes were appended to each score's alternative list. A further 9 routes from the Darts501 PDF (below) bring the total added to 86 and the chart total to 174 alternatives.
@@ -193,3 +195,32 @@ Source: https://99darts.com/checkout-table/ — crawled for this review. The sit
 - **6:** S2-D2
 
 Total: 167 additional routes across 102 scores.
+
+## Additional routes from iforwms.github.io/checkouts
+
+Source: https://iforwms.github.io/checkouts/ — crawled for this review. Only complete checkout routes were considered; shorthand set-up entries such as `T20-45` (first dart plus remaining score) and scores above 170 were excluded. The following routes were not present in `app/outchart.json` or already recorded above:
+
+- **41:** S17-D12
+- **37:** S17-D10
+
+Other complete routes listed there were already in the app or already recorded from 99darts (for example 15: S11-D2, 19: S3-D8, 21: S19-D1, 33: S17-D8, 52: T16-D2).
+
+## Additional routes from Darts Checkout Assistant
+
+Source: https://dartscheckoutassistant.com/ — crawled all 162 individual score pages under `/the-outs/`; parsed route codes were validated to sum to their scores. Most routes were already in the app or already recorded above. The following routes were not present in `app/outchart.json` or already recorded above:
+
+- **122:** S18-T18-BULL
+- **75:** S17-S18-D20; T13-D18
+- **74:** S14-S20-D20
+- **72:** S16-S16-D20
+
+## Exhaustive math audit
+
+Generated every ordered 1–3 dart sequence (tokens `S1`–`S20`, `D1`–`D20`, `T1`–`T20`, `25`, `BULL`) ending in a double or bull and summing to its score:
+
+- Total mathematically possible routes for 2–170: **82,047** (21 one-dart, 1,302 two-dart, 80,724 three-dart). Bogeys 159, 162, 163, 165, 166, 168, 169 have none.
+- Routes currently in the app: **336**.
+- Routes in the app plus everything parsed from this markdown backlog: **510**.
+- Missing versus that union: **81,537**.
+
+Even after sensible filters — no early doubles before the final dart, and a setup first dart (treble 9+ or bull) for scores above 40 — there are **19,811** possible routes and **19,445** missing. Most missing combinations are arbitrary permutations or low-percentage waste sequences that no checkout chart recommends. Literal exhaustive inclusion would make the tap-to-cycle UI impractical, so future additions should remain source-backed/curated rather than purely combinatorial.
