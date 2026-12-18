@@ -382,6 +382,28 @@ def test_quick_select_endpoint_and_manual_cycle_clears_flag(app, admin_client):
         assert prefs["68"] == 1
 
 
+def test_clear_outchart_preferences_restores_defaults(app, admin_client):
+    with app.app_context():
+        user = User.query.filter_by(email="admin@test.local").one()
+        user.outchart_routes = {"68": 3, "_quick_select": "D16"}
+        db.session.commit()
+
+    account = admin_client.get("/account/password")
+    assert b"Clear all preferred routes" in account.data
+
+    response = admin_client.post("/outchart/clear-preferences")
+    assert response.status_code == 302
+    assert response.headers["Location"].endswith("/account/password#outchart")
+    with app.app_context():
+        user = User.query.filter_by(email="admin@test.local").one()
+        assert user.outchart_routes == {}
+        assert quick_select_double(user.outchart_routes) is None
+
+    row68 = _row_segment(admin_client.get("/outchart").data, 68)
+    assert b"T20" in row68 and b"D4" in row68
+    assert b"T12" not in row68
+
+
 def test_outchart_requires_login(client):
     response = client.get("/outchart")
     assert response.status_code == 302

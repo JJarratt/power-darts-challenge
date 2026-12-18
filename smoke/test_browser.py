@@ -415,7 +415,26 @@ def test_quick_select_selected_double_applies_and_manual_cycle_clears(page, base
     expect(row).to_contain_text("T18")
     expect(row).to_contain_text("D7")
     page.goto(f"{base_url}/account/password")
-    expect(page.locator("#outchart")).to_contain_text("Quick Select off")
+    panel = page.locator("#outchart")
+    expect(panel).to_contain_text("Quick Select off")
+
+    # Clearing preferences asks for confirmation, then restores defaults.
+    prompts = []
+    page.on(
+        "dialog",
+        lambda dialog: (prompts.append(dialog.message), dialog.accept()),
+    )
+    panel.get_by_role("button", name="Clear all preferred routes").click()
+    page.wait_for_url(f"{base_url}/account/password#outchart")
+    assert prompts and prompts[0].startswith("Are you sure?")
+    expect(page.locator(".flash")).to_contain_text(
+        "All preferred outchart routes cleared"
+    )
+
+    page.goto(f"{base_url}/outchart")
+    row = page.locator("#out-68")
+    expect(row).to_contain_text("T20")
+    expect(row).to_contain_text("D4")
 
 
 def test_outchart_mobile_pills_are_full_bleed_and_flush(page, base_url):
