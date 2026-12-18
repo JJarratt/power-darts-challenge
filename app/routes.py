@@ -446,6 +446,15 @@ def quick_select_outchart():
     return redirect(url_for("auth.change_password") + "#outchart")
 
 
+@bp.post("/outchart/clear-preferences")
+@login_required
+def clear_outchart_preferences():
+    current_user.outchart_routes = {}
+    db.session.commit()
+    flash("All preferred outchart routes cleared. Defaults restored.", "success")
+    return redirect(url_for("auth.change_password") + "#outchart")
+
+
 @bp.get("/games")
 @login_required
 def games():
