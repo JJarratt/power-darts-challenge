@@ -61,7 +61,7 @@ def test_every_route_sums_to_its_score_and_alternatives_match_summary():
         for route in entry.routes:
             assert route_total(route) == entry.score
         alternatives += len(entry.alternatives)
-    assert alternatives == 88
+    assert alternatives == 174
 
 
 def test_every_score_in_the_40s_has_a_d20_route():
@@ -127,9 +127,11 @@ def test_route_selection_defaults_and_cycles():
         ["T20", "D4"],
         ["T18", "D7"],
         ["T16", "D10"],
+        ["T12", "D16"],
     ]
     assert resolve_route(entry, 0) == ("T20", "D4")
     assert resolve_route(entry, 2) == ("T16", "D10")
+    assert resolve_route(entry, 3) == ("T12", "D16")
     # Unknown or malformed preferences fall back to the chart default.
     assert resolve_route(entry, 99) == ("T20", "D4")
     assert resolve_route(entry, -1) == ("T20", "D4")
@@ -138,7 +140,8 @@ def test_route_selection_defaults_and_cycles():
 
     assert next_index(entry, 0) == 1
     assert next_index(entry, 1) == 2
-    assert next_index(entry, 2) == 0
+    assert next_index(entry, 2) == 3
+    assert next_index(entry, 3) == 0
     assert next_index(entry, 99) == 1
 
     single = chart().entries[2]  # D1 only
@@ -226,6 +229,17 @@ def test_cycle_endpoint_advances_and_persists(app, admin_client):
         "/outchart/68/cycle", headers={"Accept": "application/json"}
     )
     assert third.get_json() == {
+        "ok": True,
+        "score": 68,
+        "index": 3,
+        "route": ["T12", "D16"],
+        "custom": True,
+    }
+
+    fourth = admin_client.post(
+        "/outchart/68/cycle", headers={"Accept": "application/json"}
+    )
+    assert fourth.get_json() == {
         "ok": True,
         "score": 68,
         "index": 0,

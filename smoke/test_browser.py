@@ -323,6 +323,10 @@ def test_outchart_tap_to_cycle_persists(page, base_url, smoke_database):
     expect(page.locator("#out-68")).to_contain_text("T16")
 
     page.locator("#out-68").click()
+    expect(page.locator("#out-68")).to_contain_text("T12")
+    expect(page.locator("#out-68")).to_contain_text("D16")
+
+    page.locator("#out-68").click()
     expect(page.locator("#out-68")).to_contain_text("T20")
     expect(page.locator("#out-68")).to_contain_text("D4")
 
