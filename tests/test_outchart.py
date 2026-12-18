@@ -9,8 +9,11 @@ from app import _verify_schema
 from app.extensions import db
 from app.models import User
 from app.outchart import (
+    apply_quick_select,
     band_label,
     chart,
+    cycling_order,
+    is_quick_select_active,
     next_index,
     resolve_route,
     route_total,
@@ -143,13 +146,14 @@ def test_route_selection_defaults_and_cycles():
     assert resolve_route(entry, "2") == ("T20", "D4")
     assert resolve_route(entry, True) == ("T20", "D4")
 
-    assert next_index(entry, 0) == 1
-    assert next_index(entry, 1) == 2
-    assert next_index(entry, 2) == 3
+    assert cycling_order(entry) == (0, 3, 4, 1, 2, 5)
+    assert next_index(entry, 0) == 3
     assert next_index(entry, 3) == 4
-    assert next_index(entry, 4) == 5
+    assert next_index(entry, 4) == 1
+    assert next_index(entry, 1) == 2
+    assert next_index(entry, 2) == 5
     assert next_index(entry, 5) == 0
-    assert next_index(entry, 99) == 1
+    assert next_index(entry, 99) == 3
 
     single = chart().entries[2]  # D1 only
     assert next_index(single, 0) == 0
@@ -217,20 +221,20 @@ def test_cycle_endpoint_advances_and_persists(app, admin_client):
     )
     assert first.status_code == 200
     body = first.get_json()
-    assert body["index"] == 1
-    assert body["route"] == ["T18", "D7"]
+    assert body["index"] == 3
+    assert body["route"] == ["T12", "D16"]
     assert body["custom"] is True
 
     page = admin_client.get("/outchart")
     row68 = _row_segment(page.data, 68)
-    assert b"T18" in row68 and b"D7" in row68
+    assert b"T12" in row68 and b"D16" in row68
     assert b"data-custom-dot" in row68
 
     second = admin_client.post(
         "/outchart/68/cycle", headers={"Accept": "application/json"}
     )
-    assert second.get_json()["route"] == ["T16", "D10"]
-    assert second.get_json()["index"] == 2
+    assert second.get_json()["route"] == ["S12", "S16", "D20"]
+    assert second.get_json()["index"] == 4
 
     third = admin_client.post(
         "/outchart/68/cycle", headers={"Accept": "application/json"}
@@ -238,16 +242,16 @@ def test_cycle_endpoint_advances_and_persists(app, admin_client):
     assert third.get_json() == {
         "ok": True,
         "score": 68,
-        "index": 3,
-        "route": ["T12", "D16"],
+        "index": 1,
+        "route": ["T18", "D7"],
         "custom": True,
     }
 
     fourth = admin_client.post(
         "/outchart/68/cycle", headers={"Accept": "application/json"}
     )
-    assert fourth.get_json()["index"] == 4
-    assert fourth.get_json()["route"] == ["S12", "S16", "D20"]
+    assert fourth.get_json()["index"] == 2
+    assert fourth.get_json()["route"] == ["T16", "D10"]
     assert fourth.get_json()["custom"] is True
 
     fifth = admin_client.post(
@@ -285,7 +289,7 @@ def test_cycle_without_javascript_redirects_to_the_row(app, admin_client):
     assert response.headers["Location"].endswith("/outchart#out-68")
     with app.app_context():
         assert User.query.filter_by(email="admin@test.local").one().outchart_routes == {
-            "68": 1
+            "68": 3
         }
 
 
@@ -307,6 +311,59 @@ def test_outchart_preferences_are_per_user(app, admin_client):
     row68 = _row_segment(other_client.get("/outchart").data, 68)
     assert b"T20" in row68 and b"D4" in row68
     assert b"T18" not in row68
+
+
+def test_quick_select_applies_preferred_doubles():
+    prefs = apply_quick_select({}, chart())
+    assert is_quick_select_active(prefs)
+    assert prefs["68"] == 3  # T12-D16, the first D16 route in cycling priority
+    for entry in chart().entries.values():
+        if entry.bogey:
+            continue
+        if any(route[-1] in {"D16", "D20", "D18"} for route in entry.routes):
+            resolved = resolve_route(entry, prefs.get(str(entry.score)))
+            assert resolved[-1] in {"D16", "D20", "D18"}, entry.score
+    assert apply_quick_select(prefs, chart()) == prefs
+
+
+def test_quick_select_preserves_scores_without_preferred_routes():
+    # 170 only finishes on the bull, so an existing stored preference is kept.
+    prefs = apply_quick_select({"170": 0}, chart())
+    assert prefs["170"] == 0
+    assert is_quick_select_active(prefs)
+
+
+def test_quick_select_endpoint_and_manual_cycle_clears_flag(app, admin_client):
+    response = admin_client.post("/outchart/quick-select", data={"enabled": "1"})
+    assert response.status_code == 302
+    assert response.headers["Location"].endswith("/account/password#outchart")
+
+    with app.app_context():
+        prefs = User.query.filter_by(email="admin@test.local").one().outchart_routes
+        assert is_quick_select_active(prefs)
+        assert prefs["68"] == 3
+
+    account = admin_client.get("/account/password")
+    assert b'id="outchart"' in account.data
+    assert b"Quick Select on" in account.data
+
+    row68 = _row_segment(admin_client.get("/outchart").data, 68)
+    assert b"T12" in row68 and b"D16" in row68
+
+    cycled = admin_client.post(
+        "/outchart/68/cycle", headers={"Accept": "application/json"}
+    )
+    assert cycled.get_json()["index"] == 4
+    with app.app_context():
+        prefs = User.query.filter_by(email="admin@test.local").one().outchart_routes
+        assert not is_quick_select_active(prefs)
+        assert prefs["68"] == 4
+
+    admin_client.post("/outchart/quick-select", data={"enabled": "0"})
+    with app.app_context():
+        prefs = User.query.filter_by(email="admin@test.local").one().outchart_routes
+        assert not is_quick_select_active(prefs)
+        assert prefs["68"] == 4
 
 
 def test_outchart_requires_login(client):

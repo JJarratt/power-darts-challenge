@@ -33,7 +33,14 @@ from .extensions import db
 from .games import BONUS_GAMES, GAME_BY_SLUG, GAMES, WEEKS, Game
 from .models import ChallengeCycle, PlaySession, user_today
 from .outchart import chart as outchart_data
-from .outchart import next_index, resolve_route, token_kind, token_label
+from .outchart import (
+    apply_quick_select,
+    clear_quick_select,
+    next_index,
+    resolve_route,
+    token_kind,
+    token_label,
+)
 from .stats import (
     AttemptFact,
     CycleRef,
@@ -400,6 +407,7 @@ def cycle_outchart(score: int):
         return _outchart_error("No alternative route for that score.", 404)
 
     preferences = dict(current_user.outchart_routes or {})
+    clear_quick_select(preferences)
     new_index = next_index(entry, preferences.get(str(score)))
     if new_index == 0:
         preferences.pop(str(score), None)
@@ -419,6 +427,22 @@ def cycle_outchart(score: int):
     if "application/json" in request.headers.get("Accept", ""):
         return jsonify(payload)
     return redirect(url_for("main.outchart") + f"#out-{score}")
+
+
+@bp.post("/outchart/quick-select")
+@login_required
+def quick_select_outchart():
+    preferences = dict(current_user.outchart_routes or {})
+    wants_on = (request.form.get("enabled") or "").strip() == "1"
+    if wants_on:
+        preferences = apply_quick_select(preferences, outchart_data())
+        flash("Preferred D16, D20 and D18 routes selected.", "success")
+    else:
+        clear_quick_select(preferences)
+        flash("Quick Select off. Your current route choices are kept.", "info")
+    current_user.outchart_routes = preferences
+    db.session.commit()
+    return redirect(url_for("auth.change_password") + "#outchart")
 
 
 @bp.get("/games")
