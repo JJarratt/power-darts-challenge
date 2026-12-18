@@ -15,6 +15,7 @@ from app.outchart import (
     cycling_order,
     is_quick_select_active,
     next_index,
+    quick_select_double,
     resolve_route,
     route_total,
     token_kind,
@@ -315,39 +316,43 @@ def test_outchart_preferences_are_per_user(app, admin_client):
     assert b"T18" not in row68
 
 
-def test_quick_select_applies_preferred_doubles():
-    prefs = apply_quick_select({}, chart())
+def test_quick_select_applies_selected_double():
+    initial = {"170": 0}
+    prefs = apply_quick_select(initial, chart(), "D16")
+    assert quick_select_double(prefs) == "D16"
     assert is_quick_select_active(prefs)
-    assert prefs["68"] == 3  # T12-D16, the first D16 route in cycling priority
+    assert prefs["68"] == 3  # T12-D16
     for entry in chart().entries.values():
         if entry.bogey:
             continue
-        if any(route[-1] in {"D16", "D20", "D18"} for route in entry.routes):
+        if any(route[-1] == "D16" for route in entry.routes):
             resolved = resolve_route(entry, prefs.get(str(entry.score)))
-            assert resolved[-1] in {"D16", "D20", "D18"}, entry.score
-    assert apply_quick_select(prefs, chart()) == prefs
+            assert resolved[-1] == "D16", entry.score
+        else:
+            assert prefs.get(str(entry.score)) == initial.get(str(entry.score))
+    assert apply_quick_select(prefs, chart(), "D16") == prefs
 
 
-def test_quick_select_preserves_scores_without_preferred_routes():
+def test_quick_select_preserves_scores_without_selected_route():
     # 170 only finishes on the bull, so an existing stored preference is kept.
-    prefs = apply_quick_select({"170": 0}, chart())
+    prefs = apply_quick_select({"170": 0}, chart(), "D16")
     assert prefs["170"] == 0
-    assert is_quick_select_active(prefs)
+    assert quick_select_double(prefs) == "D16"
 
 
 def test_quick_select_endpoint_and_manual_cycle_clears_flag(app, admin_client):
-    response = admin_client.post("/outchart/quick-select", data={"enabled": "1"})
+    response = admin_client.post("/outchart/quick-select", data={"double": "D16"})
     assert response.status_code == 302
     assert response.headers["Location"].endswith("/account/password#outchart")
 
     with app.app_context():
         prefs = User.query.filter_by(email="admin@test.local").one().outchart_routes
-        assert is_quick_select_active(prefs)
+        assert quick_select_double(prefs) == "D16"
         assert prefs["68"] == 3
 
     account = admin_client.get("/account/password")
     assert b'id="outchart"' in account.data
-    assert b"Quick Select on" in account.data
+    assert b"Quick Select D16" in account.data
 
     row68 = _row_segment(admin_client.get("/outchart").data, 68)
     assert b"T12" in row68 and b"D16" in row68
@@ -358,12 +363,21 @@ def test_quick_select_endpoint_and_manual_cycle_clears_flag(app, admin_client):
     assert cycled.get_json()["index"] == 1
     with app.app_context():
         prefs = User.query.filter_by(email="admin@test.local").one().outchart_routes
+        assert quick_select_double(prefs) is None
         assert not is_quick_select_active(prefs)
         assert prefs["68"] == 1
 
-    admin_client.post("/outchart/quick-select", data={"enabled": "0"})
+    # Switching to a double with no route for 68 preserves that manual choice.
+    admin_client.post("/outchart/quick-select", data={"double": "D20"})
     with app.app_context():
         prefs = User.query.filter_by(email="admin@test.local").one().outchart_routes
+        assert quick_select_double(prefs) == "D20"
+        assert prefs["68"] == 1
+
+    admin_client.post("/outchart/quick-select", data={"double": ""})
+    with app.app_context():
+        prefs = User.query.filter_by(email="admin@test.local").one().outchart_routes
+        assert quick_select_double(prefs) is None
         assert not is_quick_select_active(prefs)
         assert prefs["68"] == 1
 

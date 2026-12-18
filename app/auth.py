@@ -31,7 +31,7 @@ from .models import (
     user_today,
     utcnow,
 )
-from .outchart import is_quick_select_active
+from .outchart import quick_select_double
 from .themes import THEME_BY_SLUG
 
 bp = Blueprint("auth", __name__)
@@ -278,7 +278,7 @@ def change_password():
         cycle=cycle,
         dart_form=DartSetForm(),
         dart_sets=_ordered_dart_sets(current_user),
-        outchart_quick_select=is_quick_select_active(current_user.outchart_routes),
+        outchart_quick_select=quick_select_double(current_user.outchart_routes),
         timezones=sorted(available_timezones()),
         tz_hour=tz_now.hour,
         tz_minute=tz_now.minute,

@@ -204,8 +204,19 @@ def next_index(entry: OutEntry, index: object) -> int:
     return order[(position + 1) % len(order)]
 
 
+def quick_select_double(preferences: object) -> str | None:
+    """The user's selected Quick Select double, if any."""
+    if not isinstance(preferences, dict):
+        return None
+    stored = preferences.get(QUICK_SELECT_KEY)
+    if stored in QUICK_SELECT_DOUBLES:
+        return stored
+    # Legacy boolean flag from the first Quick Select implementation.
+    return QUICK_SELECT_DOUBLES[0] if stored is True else None
+
+
 def is_quick_select_active(preferences: object) -> bool:
-    return isinstance(preferences, dict) and preferences.get(QUICK_SELECT_KEY) is True
+    return quick_select_double(preferences) is not None
 
 
 def clear_quick_select(preferences: dict) -> dict:
@@ -213,29 +224,37 @@ def clear_quick_select(preferences: dict) -> dict:
     return preferences
 
 
-def quick_select_index(entry: OutEntry) -> int | None:
-    """First canonical index finishing D16, else D20, else D18."""
-    for double in QUICK_SELECT_DOUBLES:
-        for index, route in enumerate(entry.routes):
-            if route[-1] == double:
-                return index
+def quick_select_index(entry: OutEntry, double: str) -> int | None:
+    """First canonical index finishing on the selected double."""
+    if double not in QUICK_SELECT_DOUBLES:
+        return None
+    for index, route in enumerate(entry.routes):
+        if route[-1] == double:
+            return index
     return None
 
 
-def apply_quick_select(preferences: dict, data: Outchart) -> dict:
-    """Return preferences with preferred doubles selected wherever available."""
+def apply_quick_select(preferences: dict, data: Outchart, double: str) -> dict:
+    """Return preferences selecting ``double`` wherever a route ends on it.
+
+    Scores with no route ending on the selected double keep their existing
+    preference. When the selected route is the chart default, no per-score
+    preference needs to be stored.
+    """
     updated = {
         key: value for key, value in (preferences or {}).items() if key != QUICK_SELECT_KEY
     }
+    if double not in QUICK_SELECT_DOUBLES:
+        return updated
     for entry in data.entries.values():
         if entry.bogey:
             continue
-        index = quick_select_index(entry)
+        index = quick_select_index(entry, double)
         if index is None:
             continue
         if index == 0:
             updated.pop(str(entry.score), None)
         else:
             updated[str(entry.score)] = index
-    updated[QUICK_SELECT_KEY] = True
+    updated[QUICK_SELECT_KEY] = double
     return updated
