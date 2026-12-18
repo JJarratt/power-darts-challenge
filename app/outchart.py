@@ -17,6 +17,11 @@ DATA_PATH = Path(__file__).with_name("outchart.json")
 MULTIPLIERS = {"S": 1, "D": 2, "T": 3}
 TOKEN_VALUES = {"BULL": 50, "25": 25}
 
+# Reserved key in the per-user outchart_routes JSON. Score keys stay canonical
+# route indices, so existing preferences remain valid when ordering changes.
+QUICK_SELECT_KEY = "_quick_select"
+QUICK_SELECT_DOUBLES = ("D16", "D20", "D18")
+
 
 @dataclass(frozen=True)
 class OutEntry:
@@ -161,13 +166,76 @@ def resolve_route(entry: OutEntry, index: object) -> tuple[str, ...] | None:
     return routes[index]
 
 
+def cycling_order(entry: OutEntry) -> tuple[int, ...]:
+    """Canonical indices in tap-to-cycle priority order.
+
+    Stored preferences remain canonical indices into ``entry.routes``; this
+    ordering only changes which route is presented next. Priority is the
+    default, then routes finishing D16, D20, D18, then all remaining routes.
+    """
+    routes = entry.routes
+    if not routes:
+        return ()
+    groups: list[list[int]] = [[], [], [], [], []]
+    for index, route in enumerate(routes):
+        if index == 0:
+            groups[0].append(index)
+        elif route[-1] == QUICK_SELECT_DOUBLES[0]:
+            groups[1].append(index)
+        elif route[-1] == QUICK_SELECT_DOUBLES[1]:
+            groups[2].append(index)
+        elif route[-1] == QUICK_SELECT_DOUBLES[2]:
+            groups[3].append(index)
+        else:
+            groups[4].append(index)
+    return tuple(index for group in groups for index in group)
+
+
 def next_index(entry: OutEntry, index: object) -> int:
-    """Advance default -> alternatives -> default."""
-    count = len(entry.routes)
-    if count <= 1:
+    """Advance through the preferred-double cycling priority order."""
+    order = cycling_order(entry)
+    if len(order) <= 1:
         return 0
     current = resolve_route(entry, index)
     current_index = next(
         (i for i, route in enumerate(entry.routes) if route == current), 0
     )
-    return (current_index + 1) % count
+    position = order.index(current_index)
+    return order[(position + 1) % len(order)]
+
+
+def is_quick_select_active(preferences: object) -> bool:
+    return isinstance(preferences, dict) and preferences.get(QUICK_SELECT_KEY) is True
+
+
+def clear_quick_select(preferences: dict) -> dict:
+    preferences.pop(QUICK_SELECT_KEY, None)
+    return preferences
+
+
+def quick_select_index(entry: OutEntry) -> int | None:
+    """First canonical index finishing D16, else D20, else D18."""
+    for double in QUICK_SELECT_DOUBLES:
+        for index, route in enumerate(entry.routes):
+            if route[-1] == double:
+                return index
+    return None
+
+
+def apply_quick_select(preferences: dict, data: Outchart) -> dict:
+    """Return preferences with preferred doubles selected wherever available."""
+    updated = {
+        key: value for key, value in (preferences or {}).items() if key != QUICK_SELECT_KEY
+    }
+    for entry in data.entries.values():
+        if entry.bogey:
+            continue
+        index = quick_select_index(entry)
+        if index is None:
+            continue
+        if index == 0:
+            updated.pop(str(entry.score), None)
+        else:
+            updated[str(entry.score)] = index
+    updated[QUICK_SELECT_KEY] = True
+    return updated
