@@ -13,32 +13,42 @@ def line_chart(
     width: int = 560,
     height: int = 150,
     padding: int = 14,
+    left_padding: int = 38,
 ) -> dict | None:
     """Build coordinates for a points-over-time line chart with a PB line.
 
     ``series`` is a list of ``(date, points)`` (an optional third id is
     ignored) in chronological order. ``min_value`` lets games such as Bob's 27
     plot negative scores.
+
+    The y-axis top is the highest observed score plus 10 points of headroom,
+    capped at ``max_value`` (the game's theoretical maximum) when one is given
+    but never below the observed maximum. ``left_padding`` reserves the gutter
+    the template uses for grid value labels; it is returned as ``left``.
     """
     if not series:
         return None
 
     scores = [int(item[1]) for item in series]
-    high = int(max_value) if max_value is not None else max(scores)
-    high = max(high, max(scores), 1)
+    observed_max = max(scores)
+    high = observed_max + 10
+    if max_value is not None:
+        high = min(high, int(max_value))
+        high = max(high, observed_max)
+    high = max(high, 1)
     low = min_value if min_value is not None else min(0, min(scores))
     low = min(low, min(scores))
     if high <= low:
         high = low + 1
 
-    inner_w = width - padding * 2
+    inner_w = width - left_padding - padding
     inner_h = height - padding * 2
     count = len(series)
 
     def x_at(i: int) -> float:
         if count == 1:
-            return padding + inner_w / 2
-        return padding + inner_w * (i / (count - 1))
+            return left_padding + inner_w / 2
+        return left_padding + inner_w * (i / (count - 1))
 
     def y_at(points: int) -> float:
         ratio = max(0.0, min(1.0, (points - low) / (high - low)))
@@ -86,6 +96,7 @@ def line_chart(
         "width": width,
         "height": height,
         "padding": padding,
+        "left": left_padding,
         "polyline": polyline,
         "area": area,
         "dots": dots,

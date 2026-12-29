@@ -2136,6 +2136,11 @@ details.disclosure[open] summary {
   stroke: rgb(var(--line-rgb) / 0.7);
   stroke-width: 1;
 }
+.chart-axis-label {
+  fill: var(--muted);
+  font-family: var(--font-mono);
+  font-size: 10px;
+}
 .chart-pb {
   stroke: rgb(var(--yellow-rgb) / 0.65);
   stroke-width: 1;

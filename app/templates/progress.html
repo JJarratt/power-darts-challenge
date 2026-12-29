@@ -38,11 +38,16 @@
 
           <g class="chart-grid">
             {% for line in chart.grid %}
-              <line x1="{{ chart.padding }}" y1="{{ line.y }}" x2="{{ chart.width - chart.padding }}" y2="{{ line.y }}"></line>
+              <line x1="{{ chart.left }}" y1="{{ line.y }}" x2="{{ chart.width - chart.padding }}" y2="{{ line.y }}"></line>
+            {% endfor %}
+          </g>
+          <g class="chart-axis">
+            {% for line in chart.grid %}
+              <text class="chart-axis-label" x="{{ chart.left - 5 }}" y="{{ line.y + 3 }}" text-anchor="end">{{ line.value }}</text>
             {% endfor %}
           </g>
 
-          <line class="chart-pb" x1="{{ chart.padding }}" y1="{{ chart.pb_y }}" x2="{{ chart.width - chart.padding }}" y2="{{ chart.pb_y }}"></line>
+          <line class="chart-pb" x1="{{ chart.left }}" y1="{{ chart.pb_y }}" x2="{{ chart.width - chart.padding }}" y2="{{ chart.pb_y }}"></line>
           <polygon class="chart-area" points="{{ chart.area }}" fill="url(#area-{{ ident }})"></polygon>
           <polyline class="chart-line" points="{{ chart.polyline }}" stroke="url(#line-{{ ident }})"></polyline>
 
@@ -122,10 +127,10 @@
   </div>
   <div style="margin-top: 1rem;">
     <div class="meter-caption" style="margin-bottom: 0.35rem;">
-      <span>Personal best coverage</span>
-      <span>{{ '%.1f'|format(snapshot.game_pct) }}%</span>
+      <span>24-week challenge — Cycle {{ cycle.number }}</span>
+      <span>{{ snapshot.weeks_played }} / 24 weeks · {{ '%.1f'|format(snapshot.weeks_played / 24 * 100 if snapshot.weeks_played else 0) }}%</span>
     </div>
-    {{ progress_bar(snapshot.game_best_total, snapshot.total_max, 'Personal best coverage') }}
+    {{ progress_bar(snapshot.weeks_played, 24, '24-week challenge') }}
   </div>
 </section>
 

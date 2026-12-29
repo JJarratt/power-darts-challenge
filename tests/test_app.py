@@ -628,6 +628,21 @@ def test_darts_thrown_stats_and_history(app, admin_client):
     assert b'data-label="Darts">15' in history.data
 
 
+def test_progress_shows_24_week_bar_and_chart_axis_labels(app, admin_client):
+    saved = admin_client.post(
+        "/api/sessions", json={"week": 1, "visits": _perfect(3)}
+    )
+    assert saved.status_code == 200, saved.get_json()
+
+    progress = admin_client.get("/progress")
+    assert progress.status_code == 200
+    assert b"24-week challenge" in progress.data
+    assert b"1 / 24 weeks" in progress.data
+    assert b"Personal best coverage" not in progress.data
+    assert b"chart-axis-label" in progress.data
+    assert b">300</text>" in progress.data
+
+
 def test_bobs_27_classic_partial_and_negative(app, admin_client):
     classic = admin_client.post(
         "/api/sessions",
