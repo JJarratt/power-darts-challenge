@@ -273,6 +273,40 @@ def bobs27_checkout_stats(user_id: int, game: Game) -> dict:
     }
 
 
+def cricket_mpr_stats(user_id: int, game: Game) -> dict | None:
+    """All-time marks per round (MPR) for Cricket Count Up.
+
+    MPR is total marks divided by total rounds played, the cricket analogue
+    of a checkout percentage. Marks are the stored (server-scored) points;
+    rounds are the stored visits, capped at the game's round count so a
+    malformed row cannot inflate the denominator. Returns ``None`` for
+    non-Cricket games and a zeroed summary when no rounds exist yet.
+    """
+    if game.slug != "cricket-count-up":
+        return None
+    rows = (
+        db.session.query(PlaySession.points, PlaySession.visits)
+        .filter_by(user_id=user_id, game_slug=game.slug)
+        .all()
+    )
+    marks = 0
+    rounds = 0
+    attempts = 0
+    for points, visits in rows:
+        attempt_rounds = min(len(visits or []), game.visits)
+        if attempt_rounds <= 0:
+            continue
+        attempts += 1
+        rounds += attempt_rounds
+        marks += int(points or 0)
+    return {
+        "mpr": round(marks / rounds, 1) if rounds else 0.0,
+        "marks": marks,
+        "rounds": rounds,
+        "attempts": attempts,
+    }
+
+
 def special_visit_stats(user_id: int, game: Game) -> dict | None:
     """Derived visit stats for games 10-12 (171s, 180s, Bully miss rate)."""
     if game.slug not in {"switch-hitter", "trebles-for-show", "bully-bully"}:

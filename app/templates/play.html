@@ -116,10 +116,12 @@
           <span class="chip chip-cyan" id="checkout-chip">Checkout {{ game_stats.checkout_variants.get(initial_variant, 0) }}%</span>
         {% elif game_stats.checkout %}
           <span class="chip chip-cyan" id="checkout-chip">Checkout {{ game_stats.checkout.pct }}%</span>
+        {% elif game_stats.mpr %}
+          <span class="chip chip-cyan" id="mpr-chip" title="Marks per round">MPR {{ '%.1f'|format(game_stats.mpr.mpr) }}</span>
         {% endif %}
       </div>
       <p class="muted mono" id="pb-caption" style="margin: 0.55rem 0 0; font-size: 0.68rem;">
-        {% if game_stats.checkout_variants %}Personal best and checkout for this variant.{% elif game.variants %}Personal best for this variant.{% elif game.is_bonus %}Across every bonus attempt.{% else %}Across every cycle.{% endif %}
+        {% if game_stats.checkout_variants %}Personal best and checkout for this variant.{% elif game_stats.mpr %}Personal best and MPR across every bonus attempt.{% elif game.variants %}Personal best for this variant.{% elif game.is_bonus %}Across every bonus attempt.{% else %}Across every cycle.{% endif %}
       </p>
     </section>
 

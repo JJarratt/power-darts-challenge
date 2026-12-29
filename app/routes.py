@@ -47,6 +47,7 @@ from .stats import (
     CycleRef,
     bobs27_checkout_stats,
     build_snapshot,
+    cricket_mpr_stats,
     cycle_choices,
     dart_set_breakdown,
     dart_set_options,
@@ -342,6 +343,13 @@ def play_game(slug: str):
             "opportunities": summary["opportunities"],
         }
         game_stats_entry["checkout_variants"] = summary["variant_pcts"]
+    elif game.slug == "cricket-count-up":
+        summary = cricket_mpr_stats(current_user.id, game)
+        game_stats_entry["mpr"] = {
+            "mpr": summary["mpr"],
+            "marks": summary["marks"],
+            "rounds": summary["rounds"],
+        }
     return render_template(
         "play.html",
         mode="bonus",
@@ -472,6 +480,13 @@ def games():
                 "opportunities": summary["opportunities"],
             }
             entry["checkout_variants"] = summary["variant_pcts"]
+        elif entry["game"].slug == "cricket-count-up":
+            summary = cricket_mpr_stats(current_user.id, entry["game"])
+            entry["mpr"] = {
+                "mpr": summary["mpr"],
+                "marks": summary["marks"],
+                "rounds": summary["rounds"],
+            }
     return render_template(
         "games.html",
         snapshot={"cycle": cycle},

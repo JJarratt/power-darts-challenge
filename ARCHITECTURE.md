@@ -46,7 +46,8 @@ Non-obvious fields:
   save; before that, week 1 slides to the current Monday.
 - `ChallengeCycle.week_dates` stores per-week Monday overrides after a resume;
   `skipped_weeks` records locked zero-score weeks.
-- `PlaySession.visits` is the normalised raw input used by specialised stats.
+- `PlaySession.visits` is the normalised raw input used by specialised stats
+  (Double Trouble targets/checkout, Bob's 27 checkout %, Cricket MPR).
   General pages read projected `points`, `secondary`, `darts_thrown` instead.
 - `PlaySession.dart_set_name` is a save-time snapshot; deleting a set keeps
   history, renaming updates existing snapshots.
