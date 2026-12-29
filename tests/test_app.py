@@ -320,6 +320,41 @@ def test_bobs27_checkout_chips_are_variant_specific_and_card_combined(app, admin
     assert b"Checkout 42%" not in progress.data
 
 
+def test_cricket_mpr_chip_shows_on_card_and_play(app, admin_client):
+    with app.app_context():
+        user = User.query.filter_by(email="admin@test.local").one()
+        for marks in (48, 42, 39):
+            db.session.add(
+                PlaySession(
+                    user_id=user.id,
+                    game_slug="cricket-count-up",
+                    mode="bonus",
+                    played_at=date(2026, 1, 6),
+                    points=marks,
+                    secondary=21,
+                    visits=[[3, 3, 3]] * 6 + [[2, 0, 0]],
+                    darts_thrown=21,
+                )
+            )
+        db.session.commit()
+
+    card_page = admin_client.get("/games")
+    assert b"MPR 6.1" in card_page.data
+
+    play = admin_client.get("/play/game/cricket-count-up")
+    assert b'id="mpr-chip"' in play.data
+    assert b"MPR 6.1" in play.data
+    assert b"id=\"checkout-chip\"" not in play.data
+
+    progress = admin_client.get("/progress")
+    assert b"MPR 6.1" not in progress.data
+
+
+def test_cricket_mpr_chip_shows_zero_without_attempts(app, admin_client):
+    play = admin_client.get("/play/game/cricket-count-up")
+    assert b"MPR 0.0" in play.data
+
+
 def test_games_10_to_12_week_stats_use_special_first_tile(app, admin_client):
     with app.app_context():
         user = User.query.filter_by(email="admin@test.local").one()

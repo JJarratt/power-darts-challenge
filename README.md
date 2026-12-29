@@ -83,7 +83,8 @@ can finish in the red.
 
 **Cricket Count Up** is 7 rounds of three darts at 20, 19, 18, 17, 16, 15 and
 the bull. Singles, doubles and trebles score 1, 2 and 3 marks, with 1 for the
-outer bull and 2 for the inner; a perfect game is 60 marks.
+outer bull and 2 for the inner; a perfect game is 60 marks. Your all-time marks
+per round is shown as MPR on the Bonus Games card and play pad.
 
 **Bullseye Count Up** is three darts at the bull, round after round. The outer
 bull scores 25 and the inner 50, and any scoring dart keeps you going; the first

@@ -11,6 +11,7 @@ from app.games import GAME_BY_SLUG
 from app.models import PlaySession, User
 from app.stats import (
     bobs27_checkout_stats,
+    cricket_mpr_stats,
     double_trouble_target_stats,
     game_stats,
     load_sessions,
@@ -261,3 +262,52 @@ def test_bully_bully_miss_rate_counts_misses_and_all_darts(app):
 def test_special_visit_stats_return_zero_without_attempts(app, slug, expected):
     with app.app_context():
         assert special_visit_stats(_admin().id, GAME_BY_SLUG[slug]) == expected
+
+
+def _add_cricket_attempt(user: User, marks: int, rounds: int) -> None:
+    db.session.add(
+        PlaySession(
+            user_id=user.id,
+            game_slug="cricket-count-up",
+            mode="bonus",
+            played_at=date(2026, 1, 5),
+            points=marks,
+            secondary=0,
+            visits=[[0, 0, 0]] * rounds,
+            darts_thrown=rounds * 3,
+        )
+    )
+
+
+def test_cricket_mpr_weights_marks_by_rounds(app):
+    with app.app_context():
+        user = _admin()
+        for marks in (48, 42, 39):
+            _add_cricket_attempt(user, marks, rounds=7)
+        db.session.commit()
+
+        assert cricket_mpr_stats(user.id, GAME_BY_SLUG["cricket-count-up"]) == {
+            "mpr": 6.1,
+            "marks": 129,
+            "rounds": 21,
+            "attempts": 3,
+        }
+
+
+def test_cricket_mpr_zero_and_partial_rounds(app):
+    with app.app_context():
+        user = _admin()
+        assert cricket_mpr_stats(user.id, GAME_BY_SLUG["cricket-count-up"]) == {
+            "mpr": 0.0,
+            "marks": 0,
+            "rounds": 0,
+            "attempts": 0,
+        }
+        _add_cricket_attempt(user, 9, rounds=3)
+        db.session.commit()
+        assert cricket_mpr_stats(user.id, GAME_BY_SLUG["cricket-count-up"])["mpr"] == 3.0
+
+
+def test_cricket_mpr_only_for_cricket(app):
+    with app.app_context():
+        assert cricket_mpr_stats(_admin().id, GAME_BY_SLUG["bobs-27"]) is None
