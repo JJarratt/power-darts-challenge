@@ -158,6 +158,7 @@ def test_games_2_and_3_use_darts_thrown_and_average_secondary(app, slug):
         )
         assert stats["checkout"] is None
         assert stats["average_secondary"] == 40.0
+        assert stats["max_secondary"] == 40
         assert stats["darts_thrown"] == 60
 
 

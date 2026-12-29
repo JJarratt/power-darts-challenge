@@ -116,8 +116,6 @@
           <span class="chip chip-cyan" id="checkout-chip">Checkout {{ game_stats.checkout_variants.get(initial_variant, 0) }}%</span>
         {% elif game_stats.checkout %}
           <span class="chip chip-cyan" id="checkout-chip">Checkout {{ game_stats.checkout.pct }}%</span>
-        {% elif not game.is_bonus and game.order <= 9 %}
-          <span class="chip chip-soft" id="darts-thrown-chip">Darts thrown {{ game_stats.darts_thrown|num }}</span>
         {% endif %}
       </div>
       <p class="muted mono" id="pb-caption" style="margin: 0.55rem 0 0; font-size: 0.68rem;">
