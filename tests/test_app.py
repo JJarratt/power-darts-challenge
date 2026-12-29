@@ -251,7 +251,7 @@ def test_last_played_date_filter_uses_month_first_format(app):
     assert app.jinja_env.filters["datefmt_mdy"](None) is None
 
 
-def test_games_2_to_9_show_darts_thrown_instead_of_checkout(app, admin_client):
+def test_games_2_to_9_show_best_outs_instead_of_checkout(app, admin_client):
     first = admin_client.post(
         "/api/sessions", json={"week": 1, "visits": _perfect(3)}
     )
@@ -263,17 +263,17 @@ def test_games_2_to_9_show_darts_thrown_instead_of_checkout(app, admin_client):
 
     page = admin_client.get("/week/2")
     assert (
-        page.data.index(b"Darts thrown")
+        page.data.index(b"Best outs")
         < page.data.index(b"Average outs")
         < page.data.index(b"All-time best")
         < page.data.index(b"Last played")
     )
     assert b'stat-label">Checkout<' not in page.data
-    assert b"Average outs" in page.data
+    assert b"Darts thrown" not in page.data
 
     play = admin_client.get("/play/2")
-    assert b'id="darts-thrown-chip"' in play.data
-    assert b"Darts thrown 60" in play.data
+    assert b'id="darts-thrown-chip"' not in play.data
+    assert b"Darts thrown" not in play.data
     assert b'id="checkout-chip"' not in play.data
 
 

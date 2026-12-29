@@ -322,6 +322,7 @@ def _game_summary(
         "best": best,
         "best_points": best.points if best else 0,
         "best_secondary": best.secondary if best else 0,
+        "max_secondary": max((s.secondary for s in sessions), default=0),
         "average": round(sum(s.points for s in sessions) / len(sessions), 1)
         if sessions
         else 0,

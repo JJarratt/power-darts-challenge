@@ -67,7 +67,7 @@
         {% if visit_stats %}
           {{ stat(visit_stats.label, visit_stats.value ~ visit_stats.suffix) }}
         {% else %}
-          {{ stat('Darts thrown', game_stats.darts_thrown|num) }}
+          {{ stat('Best ' ~ game.secondary_label|lower, game_stats.max_secondary|num) }}
         {% endif %}
         {{ stat('Average ' ~ game.secondary_label|lower, game_stats.average_secondary) }}
         {{ stat('All-time best', game_stats.best_points ~ '/' ~ game.max_points, value_class='stat-value--nowrap') }}
