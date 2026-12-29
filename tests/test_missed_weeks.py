@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from datetime import date, timedelta
 
 from app.cycles import ensure_cycle, missed_weeks, monday_of
@@ -50,6 +51,11 @@ def test_home_card_offers_skip_and_resume_after_a_gap(app, admin_client):
     assert b"You missed Weeks 2\xe2\x80\x933" in page.data
     assert b"Resume from Week 2" in page.data
     assert b"Skip weeks" in page.data
+    # Resume is the recommended action: first in the card and styled primary.
+    assert page.data.index(b"Resume from Week 2") < page.data.index(b"Skip weeks")
+    assert re.search(
+        rb'class="btn btn-primary btn-sm"[^>]*>\s*Resume from Week 2', page.data
+    )
 
 
 def test_skip_locks_the_missed_weeks_and_clears_the_card(app, admin_client):
